@@ -19,6 +19,7 @@ export * from './Heading';
 export * from './Gauge';
 export * from './Grid';
 export * from './Loading';
+export * from './Menu';
 export * from './Modal';
 export * from './Paragraph';
 export * from './Pagination';
