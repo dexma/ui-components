@@ -31,12 +31,12 @@ export const Input = withDataId(
     forwardRef((props: InputProps, ref: ForwardedRef<HTMLInputElement>) => {
         const [focused, setFocused] = useState(false);
         const { icon, isLoading, onFocus, onBlur, children, dataId, iconAriaLabel, label, ariaLabel, disabled, isItToSearch, autoComplete, onChange } = props;
-        const { prefix, suffix, ...rest } = props;
+        const { prefix, suffix, ...remainingProps } = props;
         const hasPrefix = !!prefix || prefix === 0;
         const hasSuffix = !!suffix || suffix === 0;
         const th = useContext(ThemeContext) || defaultTheme;
-        const newProps = omit(rest, ['placeholder', 'id', 'label', 'value', 'type', 'name', 'onChange', 'onFocus', 'onBlur', 'dataId', 'isLoading', 'icon', 'ariaLabel', 'isItToSearch']);
-        const inputProps = omit(rest, ['icon', 'isLoading', 'theme', 'children', 'onFocus', 'onBlur', 'dataId', 'isLoading', 'ariaLabel', 'isItToSearch']);
+        const newProps = omit(remainingProps, ['placeholder', 'id', 'label', 'value', 'type', 'name', 'onChange', 'onFocus', 'onBlur', 'dataId', 'isLoading', 'icon', 'ariaLabel', 'isItToSearch']);
+        const inputProps = omit(remainingProps, ['icon', 'isLoading', 'theme', 'children', 'onFocus', 'onBlur', 'dataId', 'isLoading', 'ariaLabel', 'isItToSearch']);
         const handleOnFocus = (e: FocusEvent<HTMLInputElement>) => {
             setFocused(true);
             if (onFocus) onFocus(e);
