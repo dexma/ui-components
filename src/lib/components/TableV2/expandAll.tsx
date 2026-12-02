@@ -4,7 +4,6 @@ import type { ExpandableConfig } from 'antd/es/table/interface';
 import type { AnyObject } from 'antd/lib/_util/type';
 
 import { Icon } from '@components';
-import { stopSorting, stopSortingKey } from './header';
 
 type ExpandType = 'row' | 'nest' | false;
 type RowKey<T> = AntDTableProps<T>['rowKey'];
@@ -20,20 +19,30 @@ const expandTypeOf = <T extends AnyObject>(data: readonly T[], expandable?: Expa
 
 type RowOptions<T> = { type: ExpandType; childrenColumnName?: string; rowExpandable?: (record: T) => boolean };
 
-/** One rule for the row arrow and for expand-all: detail rows that pass `rowExpandable` (or have `expandable: true`), or tree rows with children. */
+/** One rule for the row arrow and for collapse-all: detail rows that pass `rowExpandable` (or have `expandable: true`), or tree rows with children. */
 const canExpandRow = <T extends AnyObject>(record: T, { type, childrenColumnName = 'children', rowExpandable }: RowOptions<T>): boolean => {
     if (type === 'row') return rowExpandable ? rowExpandable(record) : record.expandable === true;
     const children = record[childrenColumnName];
     return type === 'nest' && Array.isArray(children) && children.length > 0;
 };
 
-/** Rows expand-all opens, parents first, with their keys. */
+/** Rows that can open, parents first, with their keys. */
 const collectExpandableRows = <T extends AnyObject>(data: readonly T[], options: RowOptions<T> & { rowKey?: RowKey<T> }): { key: Key; record: T }[] =>
     data.flatMap((record) => {
         if (!canExpandRow(record, options)) return [];
         const row = { key: getRowKey(record, options.rowKey), record };
         return options.type === 'nest' ? [row, ...collectExpandableRows(record[options.childrenColumnName ?? 'children'], options)] : [row];
     });
+
+/** Each tree row's depth (0 at the top), for the first column's indent: the arrows sit in their own column. */
+const collectLevels = <T extends AnyObject>(data: readonly T[], { childrenColumnName = 'children', rowKey }: { childrenColumnName?: string; rowKey?: RowKey<T> }, level = 0, levels = new Map<Key, number>()) => {
+    data.forEach((record) => {
+        levels.set(getRowKey(record, rowKey), level);
+        const children = record[childrenColumnName];
+        if (Array.isArray(children)) collectLevels(children, { childrenColumnName, rowKey }, level + 1, levels);
+    });
+    return levels;
+};
 
 type UseExpandAllArgs<T> = { dataSource: readonly T[]; expandable?: ExpandableConfig<T>; rowKey?: RowKey<T> };
 
@@ -45,38 +54,31 @@ export const useExpandAll = <T extends AnyObject>({ dataSource, expandable, rowK
     const [ownKeys, setOwnKeys] = useState<readonly Key[]>(() => (expandable?.defaultExpandAllRows ? expandableKeys : expandable?.defaultExpandedRowKeys ?? []));
     const openKeys = expandable?.expandedRowKeys ?? ownKeys;
     const open = new Set(openKeys);
+    const levels = rowOptions.type === 'nest' ? collectLevels(dataSource, { childrenColumnName: expandable?.childrenColumnName, rowKey }) : undefined;
 
     const setOpenKeys = (keys: readonly Key[]) => {
         if (expandable?.expandedRowKeys === undefined) setOwnKeys(keys);
         expandable?.onExpandedRowsChange?.(keys);
     };
-    const allOpen = expandableKeys.length > 0 && expandableKeys.every((key) => open.has(key));
-    // As a click on each arrow would: onExpand for every row that opens or closes, then the new keys.
-    const toggleAll = () => {
-        const opening = !allOpen;
-        expandableRows.filter(({ key }) => open.has(key) !== opening).forEach(({ record }) => expandable?.onExpand?.(opening, record));
-        setOpenKeys(opening ? expandableKeys : []);
+    const openRows = expandableRows.filter(({ key }) => open.has(key));
+    // As a click on each open arrow would: onExpand for every row that closes, then the new keys. Collapse only (design,
+    // 1 Dec 2026): opening every row at once could be slow on big trees.
+    const collapseAll = () => {
+        openRows.forEach(({ record }) => expandable?.onExpand?.(false, record));
+        setOpenKeys([]);
     };
     const canExpand = (record: T) => canExpandRow(record, rowOptions);
     const isOpen = (key: Key) => open.has(key);
+    const levelOf = (record: T) => levels?.get(getRowKey(record, rowKey)) ?? 0;
 
-    return { type: rowOptions.type, expandableKeys, openKeys, setOpenKeys, allOpen, toggleAll, canExpand, isOpen };
+    return { type: rowOptions.type, expandableKeys, openKeys, setOpenKeys, anyOpen: openRows.length > 0, collapseAll, canExpand, isOpen, levelOf };
 };
 
-type ExpandAllButtonProps = { allOpen: boolean; onToggle: () => void; expandLabel: string; collapseLabel: string };
+type CollapseAllButtonProps = { disabled: boolean; onCollapse: () => void; label: string };
 
-/** Opens every expandable row, or closes them all once they're all open (Figma 6956:46386). Its name says which. */
-export const ExpandAllButton = ({ allOpen, onToggle, expandLabel, collapseLabel }: ExpandAllButtonProps) => (
-    <button
-        type='button'
-        className='table-expand-all'
-        aria-label={allOpen ? collapseLabel : expandLabel}
-        onClick={(event) => {
-            stopSorting(event);
-            onToggle();
-        }}
-        onKeyDown={stopSortingKey}
-    >
+/** Closes every open row (Figma 6956:46386); disabled while none is open. It sits in the arrow column's header, which never sorts. */
+export const CollapseAllButton = ({ disabled, onCollapse, label }: CollapseAllButtonProps) => (
+    <button type='button' className='table-expand-all' aria-label={label} disabled={disabled} onClick={onCollapse}>
         <Icon name='chevron_collapse_rows' size={12} color='gray400' ariaLabel='' aria-hidden />
     </button>
 );

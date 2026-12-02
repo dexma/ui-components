@@ -26,15 +26,12 @@ const StyledTableCell = styled.span<StyledTableCellProps>`
         flex-direction: column;
         min-width: 0;
     }
+    /* Every line, the second one included, keeps the cell's text style (Figma 7384:64701). */
     .table-cell-lines > *,
-    .table-cell-numeric-line {
+    .table-cell-numeric > * {
+        max-width: 100%;
         overflow: hidden;
         text-overflow: ellipsis;
-    }
-    .table-cell-second-line {
-        color: ${(props) => props.theme.color.gray500};
-        font-size: 12px;
-        line-height: 16px;
     }
 
     &.table-cell-tags {
@@ -61,15 +58,10 @@ const StyledTableCell = styled.span<StyledTableCellProps>`
         align-items: flex-end;
         text-align: right;
     }
-    .table-cell-numeric-line {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-    }
+    /* The 12px arrow sits right against the value (Figma 7384:64701); its glyph has its own padding. */
     .table-cell-comparison {
         display: inline-flex;
         align-items: center;
-        gap: 4px;
     }
 
     &.table-cell-badge {

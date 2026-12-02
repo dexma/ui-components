@@ -12,13 +12,13 @@ import type { TableLabels } from './labels';
 
 const HeaderIcon = ({ name, active, label }: { name: string; active: boolean; label: string }) => {
     const th = useContext(ThemeContext) || defaultTheme;
-    // Figma's Dexma header only shows the inactive icon (gray500); active uses primary, as antd marks an active filter.
+    // The ONE UI icon in both states (Figma 6318:28869): gray500, or primary while active (design, 1 Dec 2026).
     return <Icon name={name} size={12} ariaLabel={label} color={active ? th.primary : 'gray500'} />;
 };
 
 // antd sorts a sortable header on click and on Enter, so header controls keep both to themselves.
-export const stopSorting = (event: MouseEvent) => event.stopPropagation();
-export const stopSortingKey = (event: KeyboardEvent) => {
+const stopSorting = (event: MouseEvent) => event.stopPropagation();
+const stopSortingKey = (event: KeyboardEvent) => {
     if (event.key === 'Enter') event.stopPropagation();
 };
 
@@ -76,11 +76,6 @@ const SearchDropdown = ({ selectedKeys, setSelectedKeys, confirm, visible, place
     );
 };
 
-const filterIconName = (isSearch: boolean, filtered: boolean) => {
-    if (isSearch) return 'search';
-    return filtered ? 'filter' : 'filter_outline';
-};
-
 /** Turns `info`, `search` and `filters` into the Dexma header controls. App-set `filterIcon`s win. */
 export const decorateHeader = <T,>(column: LeafColumn<T>, labels: TableLabels, onInfoHover: InfoHoverHandler): ColumnType<T> => {
     const { info, search } = column;
@@ -88,7 +83,7 @@ export const decorateHeader = <T,>(column: LeafColumn<T>, labels: TableLabels, o
     if (info) next = { ...next, title: extendTitle(next.title, { after: <HeaderInfo content={info} onHoverChange={onInfoHover} /> }) };
     if (search) next = { ...next, filterDropdown: (props) => <SearchDropdown {...props} placeholder={search.placeholder} labels={labels} /> };
     if ((search || next.filters) && next.filterIcon === undefined) {
-        next = { ...next, filterIcon: (filtered) => <HeaderIcon name={filterIconName(!!search, filtered)} active={filtered} label={labels.filterTitle} /> };
+        next = { ...next, filterIcon: (filtered) => <HeaderIcon name={search ? 'search' : 'filter_outline'} active={filtered} label={labels.filterTitle} /> };
     }
     return next;
 };

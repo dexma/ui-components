@@ -13,10 +13,10 @@ import { withDataId } from '@components/DataId/withDataId';
 import { StyledResult } from '@styles/Result/StyledResult';
 import { StyledTableV2, StyledTablePopups, tablePrefixCls } from '@styles/TableV2/StyledTableV2';
 import { AnyObject } from 'antd/lib/_util/type';
-import type { ColumnsType } from 'antd/es/table/interface';
-import { ellipsisScrollX, extendTitle, getLeafColumns, isFilterable, mapLeafColumns, type TableV2Column } from './columns';
+import type { ColumnsType, ColumnType } from 'antd/es/table/interface';
+import { ellipsisScrollX, getLeafColumns, isFilterable, mapLeafColumns, type TableV2Column } from './columns';
 import { FilterBar, useColumnFilters } from './filters';
-import { ExpandAllButton, getRowKey, useExpandAll } from './expandAll';
+import { CollapseAllButton, getRowKey, useExpandAll } from './expandAll';
 import { decorateHeader } from './header';
 import { useTableLabels, type TableLabels, type TableLang } from './labels';
 
@@ -91,7 +91,7 @@ type ExpandedIconProps<T> = {
     record: T;
 };
 
-// The Dexma arrow, on exactly the rows expand-all opens. Its name says what a click does ("Expand row" / "Collapse row").
+// The Dexma arrow, on exactly the rows that can open. Its name says what a click does ("Expand row" / "Collapse row").
 const getExpandedIcon = <T,>({ expanded, onExpand, record }: ExpandedIconProps<T>, { labels, canExpand }: { labels: TableLabels; canExpand: (record: T) => boolean }) =>
     canExpand(record) ? (
         <button
@@ -146,15 +146,18 @@ export type TableV2Props<RecordType> = {
     lang?: TableLang;
     /** Accessible name of each chip's remove button. Defaults to the `lang` text. */
     removeFilterAriaLabel?: (chipText: string) => string;
-    /** Accessible names of the expand-all button while some rows are closed, and once all are open. Default to the `lang` text. */
-    expandAllAriaLabel?: string;
+    /** Accessible name of the collapse-all button. Defaults to the `lang` text. */
     collapseAllAriaLabel?: string;
 } & Omit<AntDTableProps<RecordType>, 'columns' | 'pagination' | AppStylingProps>;
 
 const NBSP = ' ';
+// Left and right cell padding at every size (the cellPaddingInline tokens below).
+const CELL_PADDING_INLINE = 16;
+// antd's default step per tree level.
+const DEFAULT_INDENT_SIZE = 15;
 
-const normalizeColumnTitles = <RecordType extends AnyObject>(cols?: ColumnsType<RecordType>) =>
-    cols?.map((col) => (col.title == null || col.title === '' ? { ...col, title: NBSP } : col));
+const normalizeColumnTitles = <RecordType extends AnyObject>(cols: ColumnsType<RecordType>) =>
+    cols.map((col) => (col.title == null || col.title === '' ? { ...col, title: NBSP } : col));
 
 /** State the user changes, which also follows the prop whenever the app changes it (React's "adjust state on prop change"). */
 const useFollowedState = <T,>(prop: T) => {
@@ -184,7 +187,6 @@ const TableV2Body = <RecordType extends AnyObject>({ popupHost, ...allProps }: T
         onChange,
         filterSummary,
         removeFilterAriaLabel,
-        expandAllAriaLabel,
         collapseAllAriaLabel,
         rowKey,
         rowClassName,
@@ -209,7 +211,6 @@ const TableV2Body = <RecordType extends AnyObject>({ popupHost, ...allProps }: T
         'filterSummary',
         'lang',
         'removeFilterAriaLabel',
-        'expandAllAriaLabel',
         'collapseAllAriaLabel',
         'rowClassName',
         'showSorterTooltip',
@@ -229,7 +230,7 @@ const TableV2Body = <RecordType extends AnyObject>({ popupHost, ...allProps }: T
         console.warn(`TableV2: give these filterable columns a \`key\`: ${unkeyedFilterColumns}. Without one, their filter chips rely on antd's internal column keys.`);
     }, [unkeyedFilterColumns]);
 
-    const minScrollX = ellipsisScrollX(columns, { scrollX: scroll?.x, hasSelection: !!rowSelection, hasExpandColumn: !!expandable?.expandedRowRender });
+    const minScrollX = ellipsisScrollX(columns, { scrollX: scroll?.x, hasSelection: !!rowSelection, hasExpandColumn: !!expandAll.type });
     const getColumnsExpanded = () => (columns ?? []).map((column, index) => (index === 0 ? { ...column, className: classNames('expanded-first-column', column.className) } : column));
 
     // antd 5.11 hangs the sort tooltip on the whole title, info icon included. While an info icon is hovered, a class on
@@ -243,27 +244,35 @@ const TableV2Body = <RecordType extends AnyObject>({ popupHost, ...allProps }: T
             'table-row-last-shown': lastKey !== undefined && !expandAll.isOpen(lastKey) && getRowKey(record, rowKey) === lastKey,
         });
 
-    // Expand-all shows unless the app put its own content in the expand header. It goes in the expand column for
-    // detail rows, and before the first column's title for tree data, where antd draws the arrows in that column.
-    const expandAllButton =
-        expandable?.columnTitle == null && expandAll.expandableKeys.length > 0 ? (
-            <ExpandAllButton
-                allOpen={expandAll.allOpen}
-                onToggle={expandAll.toggleAll}
-                expandLabel={expandAllAriaLabel ?? labels.expandAll}
-                collapseLabel={collapseAllAriaLabel ?? labels.collapseAll}
-            />
-        ) : null;
+    // The arrow column's header: collapse-all, unless the app put its own content there.
+    const expandColumnTitle =
+        expandable?.columnTitle ??
+        (expandAll.expandableKeys.length > 0 ? <CollapseAllButton disabled={!expandAll.anyOpen} onCollapse={expandAll.collapseAll} label={collapseAllAriaLabel ?? labels.collapseAll} /> : NBSP);
     const firstLeafKey = getLeafColumns(columns)[0]?.key;
+    const isTree = expandAll.type === 'nest';
+    const indentSize = expandable?.indentSize ?? DEFAULT_INDENT_SIZE;
     // Only tables with expandable rows get the Dexma arrow and the open-row state: a custom expandIcon alone makes
     // antd draw an indent and an icon slot in every row of a flat table.
     const mergedExpandable = expandAll.type && {
         ...expandable,
         expandIcon: expandable?.expandIcon ?? ((iconProps: ExpandedIconProps<RecordType>) => getExpandedIcon(iconProps, { labels, canExpand: expandAll.canExpand })),
-        columnTitle: expandable?.columnTitle || (expandAll.type === 'row' && expandAllButton) || NBSP,
+        columnTitle: expandColumnTitle,
         expandedRowKeys: expandAll.openKeys,
         onExpandedRowsChange: expandAll.setOpenKeys,
+        // antd only gives detail rows an arrow column; a tree draws its arrows in a cell. Index 0 is treeArrowColumn
+        // (antd leaves an explicit 0 alone), with no indent there: the first data column indents instead.
+        ...(isTree && { expandIconColumnIndex: 0, indentSize: 0 }),
     };
+    // A tree's arrows in their own column, before the checkboxes, as antd orders detail rows (design, 27 Nov 2026).
+    const treeArrowColumn = { key: `${tablePrefixCls}-tree-arrow`, className: `${tablePrefixCls}-row-expand-icon-cell`, width: 40, title: expandColumnTitle };
+    const utilityColumns = isTree ? [treeArrowColumn, ...(rowSelection ? [TableAntDesign.SELECTION_COLUMN] : [])] : [];
+    const indentByLevel = (column: ColumnType<RecordType>): ColumnType<RecordType> => ({
+        ...column,
+        onCell: (record, index) => {
+            const cell = column.onCell?.(record, index);
+            return { ...cell, style: { ...cell?.style, paddingInlineStart: CELL_PADDING_INLINE + expandAll.levelOf(record) * indentSize } };
+        },
+    });
     // Each row checkbox is named through antd's own prop, so a table never renames another's (one nested in an expanded row).
     const mergedRowSelection = rowSelection && {
         ...rowSelection,
@@ -279,14 +288,17 @@ const TableV2Body = <RecordType extends AnyObject>({ popupHost, ...allProps }: T
                 rowSelection={mergedRowSelection}
                 rowClassName={mergedRowClassName}
                 pagination={false}
-                columns={normalizeColumnTitles(
-                    mapLeafColumns(isExpanded ? getColumnsExpanded() : columns ?? [], (column, key) => {
-                        let next = decorateHeader(column, labels, onInfoHover);
-                        if (isFilterable(column)) next = { ...next, filteredValue: filters.valueFor(column, key) };
-                        if (expandAll.type === 'nest' && expandAllButton && key === firstLeafKey) next = { ...next, title: extendTitle(next.title, { before: expandAllButton }) };
-                        return next;
-                    })
-                )}
+                columns={[
+                    ...utilityColumns,
+                    ...normalizeColumnTitles(
+                        mapLeafColumns(isExpanded ? getColumnsExpanded() : columns ?? [], (column, key) => {
+                            let next = decorateHeader(column, labels, onInfoHover);
+                            if (isFilterable(column)) next = { ...next, filteredValue: filters.valueFor(column, key) };
+                            if (isTree && key === firstLeafKey) next = indentByLevel(next);
+                            return next;
+                        })
+                    ),
+                ]}
                 getPopupContainer={() => popupHost ?? document.body}
                 showSorterTooltip={showSorterTooltip && { getPopupContainer: () => popupHost ?? document.body, ...(typeof showSorterTooltip === 'object' ? showSorterTooltip : {}) }}
                 scroll={minScrollX === undefined ? scroll : { ...scroll, x: minScrollX }}
@@ -379,6 +391,9 @@ export const TableV2 = <RecordType extends AnyObject>(props: TableV2Props<Record
                         fontWeightStrong: th.fontWeightSemiBold,
                         // ponytail: #E6F6F6 from design, not in the colour library yet; move it there if it gets a name.
                         rowSelectedBg: '#E6F6F6',
+                        rowSelectedHoverBg: '#D5E9E9',
+                        // Sorted cells get their shade from a tint over the row colour (StyledTableV2), so ticked and hovered rows darken too.
+                        bodySortBg: 'transparent',
                         footerBg: th.color.white,
                         cellFontSize: 14,
                         cellFontSizeMD: 14,

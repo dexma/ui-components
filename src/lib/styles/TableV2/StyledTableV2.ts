@@ -43,6 +43,30 @@ const StyledTableV2 = styled.div<StyledTableV2Props>`
     ${t}-thead > tr > th${t}-row-expand-icon-cell,
     ${t}-tbody > tr > td${t}-row-expand-icon-cell {
         padding-inline: 8px;
+        text-align: center;
+    }
+    /* antd leaves out the divider after the arrow and checkbox headers; Dexma draws it after every header but the last. */
+    ${t}-thead > tr > th${t}-row-expand-icon-cell:not(:last-child)::before,
+    ${t}-thead > tr > th${t}-selection-column:not(:last-child)::before {
+        position: absolute;
+        top: 50%;
+        inset-inline-end: 0;
+        width: 1px;
+        height: 1.6em;
+        background-color: ${(props) => gray200(props.theme)};
+        transform: translateY(-50%);
+        content: '';
+    }
+
+    /* A sorted column is a shade darker than its row, whatever the row's colour: white, hovered or ticked (design, 1 Dec 2026).
+       On a white row this is antd's own sorted grey, #FAFAFA. */
+    ${t}-tbody > tr${t}-row > td${t}-cell${t}-column-sort {
+        background-image: linear-gradient(rgba(0, 0, 0, 0.02), rgba(0, 0, 0, 0.02));
+    }
+    /* antd's stacked sort arrows come out 13.4px tall at 12px; this makes them 12px, like the other header icons (Figma 1450:29437). */
+    ${t}-column-sorter ${t}-column-sorter-up,
+    ${t}-column-sorter ${t}-column-sorter-down {
+        font-size: 10.75px;
     }
 
     .table-expand-button,
@@ -70,12 +94,8 @@ const StyledTableV2 = styled.div<StyledTableV2Props>`
         height: 16px;
     }
 
-    /* Expand-all (Figma 6956:46386): in the expand column header, or 8px before a tree table's first title. */
-    .table-expand-all {
-        margin-inline-end: 8px;
-    }
-    th${t}-row-expand-icon-cell .table-expand-all {
-        margin-inline-end: 0;
+    .table-expand-all:disabled {
+        cursor: default;
     }
 
     /* A title with icons beside it: the icons centre on the text line, and an ellipsis title truncates its text, not the icons. */

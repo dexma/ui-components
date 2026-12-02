@@ -360,10 +360,10 @@ export const Sorting = () => (
     <Grid fluid>
         <Row>
             <Cell xs={12}>
-                <Paragraph margin='1rem 0 1rem 0'>Sorting: antd default. Click Name or Age to sort.</Paragraph>
+                <Paragraph margin='1rem 0 1rem 0'>Sorting: antd default. Click Name or Age to sort. The sorted column is a shade darker than its row, ticked rows included.</Paragraph>
             </Cell>
             <Cell xs={12}>
-                <TableV2 dataSource={sortableData} columns={sortableColumns} isPaginated={false} />
+                <TableV2 dataSource={sortableData} columns={sortableColumns} rowSelection={{ defaultSelectedRowKeys: [sortableData[1].key] }} isPaginated={false} />
             </Cell>
         </Row>
     </Grid>
@@ -386,10 +386,12 @@ export const InsideABox = () => (
     <Grid fluid>
         <Row>
             <Cell xs={12}>
-                <Paragraph margin='1rem 0 1rem 0'>Inside a box: showCard=false drops the card for tables that already sit in one. The footer stays.</Paragraph>
+                <Paragraph margin='1rem 0 1rem 0'>
+                    Inside a box, such as a dashboard widget (Figma 7142:16760, work in progress): showCard=false drops the table&apos;s own card, so the table sits straight in the box. The footer stays.
+                </Paragraph>
             </Cell>
             <Cell xs={12}>
-                <div style={{ background: color.gray50, padding: 16 }}>
+                <div style={{ background: color.white, border: `1px solid ${color.gray200}`, borderRadius: 8, padding: 16 }}>
                     <TableV2
                         dataSource={dataTable.slice(0, 5)}
                         columns={columnsTable}
@@ -545,17 +547,17 @@ export const FilterBar = () => {
     );
 };
 
-export const ExpandAll = () => (
+export const CollapseAll = () => (
     <Grid fluid>
         <Row>
             <Cell xs={12}>
-                <Paragraph margin='1rem 0 1rem 0'>Tree data: expand-all sits before the first column&apos;s title and opens every level.</Paragraph>
+                <Paragraph margin='1rem 0 1rem 0'>Tree data: the arrows have their own column. Collapse-all sits in its header and closes every open row, at every level; it is disabled while none is open.</Paragraph>
             </Cell>
             <Cell xs={12}>
                 <ExpandableTable />
             </Cell>
             <Cell xs={12}>
-                <Paragraph margin='1rem 0 1rem 0'>Detail rows: expand-all sits in the expand column&apos;s header and opens every row marked expandable.</Paragraph>
+                <Paragraph margin='1rem 0 1rem 0'>Detail rows: the same arrow column, with collapse-all in its header.</Paragraph>
             </Cell>
             <Cell xs={12}>
                 <NestedTable />
@@ -598,7 +600,16 @@ const cellTypeRows: CellTypeRow[] = [
     },
     { key: 'feedback', type: 'Feedback', example: <TableCell.Feedback status='warning'>Feedback</TableCell.Feedback> },
     { key: 'action', type: 'Action', example: <TableCell.Action onClick={() => undefined}>View report</TableCell.Action> },
-    { key: 'boolean', type: 'Boolean', example: <TableCell.Boolean value trueLabel='Yes' falseLabel='No' /> },
+    {
+        key: 'boolean',
+        type: 'Boolean',
+        example: (
+            <span style={{ display: 'inline-flex', gap: 16 }}>
+                <TableCell.Boolean value trueLabel='Yes' falseLabel='No' />
+                <TableCell.Boolean value={false} trueLabel='Yes' falseLabel='No' />
+            </span>
+        ),
+    },
     { key: 'code', type: 'Code', example: <TableCell.Code>DEV-0042</TableCell.Code> },
     { key: 'actions', type: 'Actions', example: <TableCell.Actions ariaLabel='Row actions' items={[{ text: 'Edit' }, { text: 'Delete' }]} /> },
     { key: 'favorite', type: 'Favorite', example: <FavoriteExample /> },

@@ -34,6 +34,8 @@ describe('TableCell', () => {
         expect(comparison).toHaveStyle({ color: '#EB1212' }); // theme errorDefault
         expect(comparison?.querySelector('svg')).not.toBeNull();
         expect(comparison?.textContent).toBe('+12%');
+        // On its own line under the value (Figma 7384:64701), not beside it.
+        expect(comparison?.parentElement?.classList.contains('table-cell-numeric')).toBe(true);
     });
 
     it('Badge is a named dot', () => {

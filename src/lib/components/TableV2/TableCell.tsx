@@ -33,21 +33,19 @@ const TagsCell = ({ tags }: { tags: ReactNode[] }) => (
 type Comparison = { value: ReactNode; direction?: 'up' | 'down'; tone: 'good' | 'bad' | 'neutral' };
 type NumericProps = { value: ReactNode; comparison?: Comparison; secondLine?: ReactNode };
 
-/** A right-aligned number, with an optional comparison. The column sets `align: 'right'` so its header lines up. */
+/** A right-aligned number, with an optional comparison under it (Figma 7384:64701). The column sets `align: 'right'` so its header lines up. */
 const NumericCell = ({ value, comparison, secondLine }: NumericProps) => {
     const th = useCellTheme();
     const toneColor = { bad: th.color.errorDefault, good: th.color.successDefault, neutral: th.color.gray900 };
     return (
         <StyledTableCell theme={th} className='table-cell-numeric'>
-            <span className='table-cell-numeric-line'>
-                {value}
-                {comparison && (
-                    <span className='table-cell-comparison' style={{ color: toneColor[comparison.tone] }}>
-                        {comparison.direction && <Icon name={`arrow_${comparison.direction}`} size={12} color={toneColor[comparison.tone]} ariaLabel='' aria-hidden />}
-                        {comparison.value}
-                    </span>
-                )}
-            </span>
+            <span className='table-cell-numeric-line'>{value}</span>
+            {comparison && (
+                <span className='table-cell-comparison' style={{ color: toneColor[comparison.tone] }}>
+                    {comparison.direction && <Icon name={`arrow_narrow_${comparison.direction}`} size={12} color={toneColor[comparison.tone]} ariaLabel='' aria-hidden />}
+                    {comparison.value}
+                </span>
+            )}
             {secondLine && <span className='table-cell-second-line'>{secondLine}</span>}
         </StyledTableCell>
     );
@@ -117,10 +115,10 @@ const FeedbackCell = ({ status, variant = 'border', children }: FeedbackProps) =
     );
 };
 
-/** A check for true and a cross for false. The labels are the accessible names. */
+/** A teal check for true and a gray 400 cross for false (Figma 7384:64701). The labels are the accessible names. */
 const BooleanCell = ({ value, trueLabel, falseLabel }: { value: boolean; trueLabel: string; falseLabel: string }) => {
     const th = useCellTheme();
-    return <Icon name={value ? 'circle_check_outline' : 'close'} size={16} color={value ? th.primary : 'gray500'} ariaLabel={value ? trueLabel : falseLabel} role='img' />;
+    return <Icon name={value ? 'circle_check_outline' : 'close'} size={16} color={value ? th.primary : 'gray400'} ariaLabel={value ? trueLabel : falseLabel} role='img' />;
 };
 
 /** Monospace text, such as ids. */

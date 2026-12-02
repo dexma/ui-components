@@ -408,39 +408,54 @@ describe('<TableV2>', () => {
         });
     });
 
-    describe('expand-all', () => {
+    describe('collapse-all and the arrow column', () => {
         type Category = { key: string; name: string; children?: Category[] };
         const tree: Category[] = [
             { key: '1', name: 'Electricity', children: [{ key: '1-1', name: 'Consumption', children: [{ key: '1-1-1', name: 'HVAC' }] }] },
             { key: '2', name: 'Gas' },
         ];
         const categoryColumn = { title: 'Category', dataIndex: 'name' };
-        const expandAll = () => screen.getByRole('button', { name: 'Expand all rows' });
+        const collapseAll = () => screen.getByRole('button', { name: 'Collapse all rows' }) as HTMLButtonElement;
+        const rowByKey = (key: string) => screen.getByTestId('table').querySelector(`tr[data-row-key="${key}"]`) as HTMLElement;
 
-        it('opens every level of a tree and closes it again', () => {
-            render(<TableV2 dataSource={tree} columns={[categoryColumn]} isPaginated={false} />);
-            fireEvent.click(expandAll());
+        it('closes every level of a tree, and is disabled while no row is open', () => {
+            render(<TableV2 dataSource={tree} columns={[categoryColumn]} expandable={{ defaultExpandAllRows: true }} isPaginated={false} />);
             expect(screen.getByText('HVAC')).toBeTruthy();
-            fireEvent.click(screen.getByRole('button', { name: 'Collapse all rows' }));
+            fireEvent.click(collapseAll());
             expect(screen.queryByText('Consumption')).toBeNull();
+            expect(collapseAll().disabled).toBe(true);
+            expect(screen.queryByRole('button', { name: 'Expand all rows' })).toBeNull();
         });
 
-        it('sits in the expand column header and opens only expandable rows', () => {
+        it('sits in the arrow column header with detail rows and closes the open ones', () => {
             const rows = [{ ...dataSource[0], expandable: true }, dataSource[1]];
-            render(<TableV2 dataSource={rows} columns={columns} expandable={{ expandedRowRender: (row) => <p>Details of {row.name}</p> }} isPaginated={false} />);
-            expect(expandAll().closest('th')?.classList.contains(`${p}-row-expand-icon-cell`)).toBe(true);
-            fireEvent.click(expandAll());
+            render(<TableV2 dataSource={rows} columns={columns} expandable={{ expandedRowRender: (record) => <p>Details of {record.name}</p> }} isPaginated={false} />);
+            expect(collapseAll().closest('th')?.classList.contains(`${p}-row-expand-icon-cell`)).toBe(true);
+            fireEvent.click(within(rowByKey('1')).getByRole('button', { name: 'Expand row' }));
             expect(screen.getByText('Details of Mike')).toBeTruthy();
-            expect(screen.queryByText('Details of John')).toBeNull();
-            expect(screen.getByRole('button', { name: 'Collapse all rows' })).toBeTruthy();
+            fireEvent.click(collapseAll());
+            // antd keeps a closed detail row in the DOM, hidden.
+            expect((screen.getByText('Details of Mike').closest('tr') as HTMLElement).style.display).toBe('none');
+        });
+
+        it('gives a tree its own arrow column before the checkboxes, and indents the first column by level', () => {
+            render(<TableV2 dataSource={tree} columns={[categoryColumn]} rowSelection={{}} expandable={{ defaultExpandAllRows: true }} isPaginated={false} />);
+            const headers = Array.from(screen.getByTestId('table').querySelectorAll(`.${p}-thead th`));
+            expect(headers[0].classList.contains(`${p}-row-expand-icon-cell`)).toBe(true);
+            expect(headers[0].contains(collapseAll())).toBe(true);
+            expect(headers[1].classList.contains(`${p}-selection-column`)).toBe(true);
+            expect(headers[2].textContent).toBe('Category');
+            const cells = (key: string) => rowByKey(key).querySelectorAll('td');
+            expect(within(cells('1-1')[0] as HTMLElement).getByRole('button', { name: 'Collapse row' })).toBeTruthy();
+            expect([cells('1')[2], cells('1-1')[2], cells('1-1-1')[2]].map((cell) => (cell as HTMLElement).style.paddingInlineStart)).toEqual(['16px', '31px', '46px']);
         });
 
         it('hands the keys to the app when it controls expandedRowKeys', () => {
             const onExpandedRowsChange = vi.fn();
-            render(<TableV2 dataSource={tree} columns={[categoryColumn]} expandable={{ expandedRowKeys: [], onExpandedRowsChange }} isPaginated={false} />);
-            fireEvent.click(expandAll());
-            expect(onExpandedRowsChange).toHaveBeenCalledWith(['1', '1-1']);
-            expect(screen.queryByText('Consumption')).toBeNull();
+            render(<TableV2 dataSource={tree} columns={[categoryColumn]} expandable={{ expandedRowKeys: ['1', '1-1'], onExpandedRowsChange }} isPaginated={false} />);
+            fireEvent.click(collapseAll());
+            expect(onExpandedRowsChange).toHaveBeenCalledWith([]);
+            expect(screen.getByText('Consumption')).toBeTruthy();
         });
 
         it('adds no expand placeholder or indent to tables without expandable rows', () => {
@@ -466,35 +481,8 @@ describe('<TableV2>', () => {
 
         it('stays out when the app sets expandable.columnTitle', () => {
             render(<TableV2 dataSource={tree} columns={[categoryColumn]} expandable={{ columnTitle: 'Open' }} isPaginated={false} />);
-            expect(screen.queryByRole('button', { name: 'Expand all rows' })).toBeNull();
-        });
-
-        it('does not sort when clicked in a sortable first column', () => {
-            const onChange = vi.fn();
-            render(
-                <TableV2
-                    dataSource={tree}
-                    columns={[{ ...categoryColumn, sorter: (a: Category, b: Category) => a.name.localeCompare(b.name) }]}
-                    onChange={onChange}
-                    isPaginated={false}
-                />
-            );
-            fireEvent.click(expandAll());
-            expect(onChange).not.toHaveBeenCalled();
-        });
-
-        it('does not sort when Enter is pressed on expand-all in a sortable first column', () => {
-            const onChange = vi.fn();
-            render(
-                <TableV2
-                    dataSource={tree}
-                    columns={[{ ...categoryColumn, sorter: (a: Category, b: Category) => a.name.localeCompare(b.name) }]}
-                    onChange={onChange}
-                    isPaginated={false}
-                />
-            );
-            fireEvent.keyDown(expandAll(), { key: 'Enter', keyCode: 13 });
-            expect(onChange).not.toHaveBeenCalled();
+            expect(screen.queryByRole('button', { name: 'Collapse all rows' })).toBeNull();
+            expect(screen.getByText('Open')).toBeTruthy();
         });
 
         it('names the row arrows', () => {
@@ -582,7 +570,7 @@ describe('<TableV2>', () => {
                 );
             };
             render(<Parent />);
-            fireEvent.click(screen.getByRole('button', { name: 'Expand all rows' }));
+            fireEvent.click(screen.getByRole('button', { name: 'Expand row' }));
             fireEvent.click(screen.getByRole('button', { name: 'Re-render' }));
             expect(screen.getByText('Consumption')).toBeTruthy();
         });
@@ -623,7 +611,7 @@ describe('<TableV2>', () => {
 
         it('translates its own labels and antd strings with lang', () => {
             render(<TableV2 lang='es' dataSource={tree} columns={[categoryColumn]} isPaginated={false} />);
-            expect(screen.getByRole('button', { name: 'Expandir todas las filas' })).toBeTruthy();
+            expect(screen.getByRole('button', { name: 'Colapsar todas las filas' })).toBeTruthy();
             expect(screen.getByRole('button', { name: 'Expandir fila' })).toBeTruthy();
         });
 
@@ -633,15 +621,15 @@ describe('<TableV2>', () => {
         });
 
         it('lets the aria-label props override the lang labels', () => {
-            render(<TableV2 lang='es' expandAllAriaLabel='Open everything' dataSource={tree} columns={[categoryColumn]} isPaginated={false} />);
-            expect(screen.getByRole('button', { name: 'Open everything' })).toBeTruthy();
+            render(<TableV2 lang='es' collapseAllAriaLabel='Close everything' dataSource={tree} columns={[categoryColumn]} isPaginated={false} />);
+            expect(screen.getByRole('button', { name: 'Close everything' })).toBeTruthy();
         });
 
         it('names the row arrows by their action, without a separate expanded state', () => {
             render(<TableV2 dataSource={tree} columns={[categoryColumn]} isPaginated={false} />);
             const arrow = screen.getByRole('button', { name: 'Expand row' });
             expect(arrow.hasAttribute('aria-expanded')).toBe(false);
-            expect(screen.getByRole('button', { name: 'Expand all rows' }).hasAttribute('aria-expanded')).toBe(false);
+            expect(screen.getByRole('button', { name: 'Collapse all rows' }).hasAttribute('aria-expanded')).toBe(false);
             fireEvent.click(arrow);
             expect(screen.getByRole('button', { name: 'Collapse row' })).toBeTruthy();
         });
@@ -657,11 +645,13 @@ describe('<TableV2>', () => {
             expect(screen.getAllByRole('button', { name: 'Expand row' })).toHaveLength(1);
         });
 
-        it('opens rows keyed by a rowKey function with expand-all', () => {
+        it('closes rows keyed by a rowKey function with collapse-all', () => {
             const rows = [{ id: 'a', name: 'Electricity', children: [{ id: 'a-1', name: 'Consumption' }] }];
             render(<TableV2 rowKey={(row) => row.id} dataSource={rows} columns={[categoryColumn]} isPaginated={false} />);
-            fireEvent.click(screen.getByRole('button', { name: 'Expand all rows' }));
+            fireEvent.click(screen.getByRole('button', { name: 'Expand row' }));
             expect(screen.getByText('Consumption')).toBeTruthy();
+            fireEvent.click(screen.getByRole('button', { name: 'Collapse all rows' }));
+            expect(screen.queryByText('Consumption')).toBeNull();
         });
 
         it('marks the last detail row as the last one shown once it closes again', () => {
@@ -730,20 +720,14 @@ describe('<TableV2>', () => {
             expect(screen.getByRole('checkbox', { name: 'Select every user' })).toBeTruthy();
         });
 
-        it('tells onExpand about each row expand-all opens or closes, as a click on its arrow does', () => {
+        it('tells onExpand about each row collapse-all closes, as a click on its arrow does', () => {
             const onExpand = vi.fn();
             const rows = dataSource.map((row) => ({ ...row, expandable: true }));
             render(<TableV2 dataSource={rows} columns={columns} expandable={{ expandedRowRender: (row) => <p>Details of {row.name}</p>, onExpand }} isPaginated={false} />);
             fireEvent.click(screen.getAllByRole('button', { name: 'Expand row' })[0]);
             onExpand.mockClear();
-            fireEvent.click(screen.getByRole('button', { name: 'Expand all rows' }));
-            expect(onExpand.mock.calls).toEqual([[true, rows[1]]]);
-            onExpand.mockClear();
             fireEvent.click(screen.getByRole('button', { name: 'Collapse all rows' }));
-            expect(onExpand.mock.calls).toEqual([
-                [false, rows[0]],
-                [false, rows[1]],
-            ]);
+            expect(onExpand.mock.calls).toEqual([[false, rows[0]]]);
         });
 
         it('keeps the footer as its only pager', () => {
