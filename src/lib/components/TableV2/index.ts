@@ -1,2 +1,2 @@
 export * from './TableV2';
-export * from './TableCell';
+export { TableCell } from './TableCell';

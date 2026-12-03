@@ -115,6 +115,13 @@ const StyledTableV2 = styled.div<StyledTableV2Props>`
         text-overflow: ellipsis;
     }
 
+    /* An ellipsis column's plain text (withFullTextTooltip): a block, so it ends in "…" and can be measured for its tooltip. */
+    .table-cell-plain {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
     /* Header controls (Figma 1450:29437): info 4px after the title; filter and search 8px after it, flush with the cell padding. */
     .table-header-info {
         ${(props) => iconButton(props.theme)};

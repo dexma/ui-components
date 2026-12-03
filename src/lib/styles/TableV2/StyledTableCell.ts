@@ -28,12 +28,22 @@ const StyledTableCell = styled.span<StyledTableCellProps>`
         flex-direction: column;
         min-width: 0;
     }
-    /* Every line, the second one included, keeps the cell's text style (Figma 7384:64701). */
+    /* Text that ends in "…" in a column with ellipsis: true (its td sets white-space: nowrap).
+       Every line, the second one included, keeps the cell's text style (Figma 7384:64701). */
     .table-cell-lines > *,
-    .table-cell-numeric > * {
+    &.table-cell-numeric > *,
+    .table-cell-truncate,
+    &.table-cell-code,
+    &.table-cell-action > button {
         max-width: 100%;
         overflow: hidden;
         text-overflow: ellipsis;
+    }
+    /* overflow: hidden lets flex items shrink: keep Numeric's lines their full height and icons their size, so only text gives way. */
+    &.table-cell-numeric > *,
+    .table-cell-comparison > svg,
+    &.table-cell-feedback > svg {
+        flex-shrink: 0;
     }
 
     &.table-cell-tags {
@@ -139,11 +149,15 @@ const StyledTableCell = styled.span<StyledTableCellProps>`
         line-height: 16px;
         white-space: nowrap;
         vertical-align: middle;
+        max-width: 100%;
     }
 
-    /* A link button as tall as a text line. */
+    /* A link button as tall as a text line; a block, not Button's flex, so its text can end in "…". No Button
+       margin: its 5px would overflow the column and add the cell's own second "…". */
     &.table-cell-action > button {
+        display: inline-block;
         height: auto;
+        margin: 0;
         padding: 0;
         border: 0;
         line-height: 22px;

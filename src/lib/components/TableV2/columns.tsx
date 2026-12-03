@@ -1,5 +1,6 @@
 import type { Key, ReactNode } from 'react';
 import type { ColumnGroupType, ColumnsType, ColumnTitleProps, ColumnType, FilterValue } from 'antd/es/table/interface';
+import { FullText } from './TableCell';
 
 type DexmaColumnFields = {
     /** A 12px info icon after the title. Hover or keyboard focus shows this text in a tooltip; it also names the icon. */
@@ -57,6 +58,28 @@ export const ellipsisScrollX = <T,>(
     if (leaves.some((column) => typeof column.width === 'string')) return undefined;
     const sized = leaves.reduce((sum, column) => sum + (typeof column.width === 'number' ? column.width : 0), 0);
     return sized + unsized.length * MIN_COLUMN_WIDTH + (Number(hasSelection) + Number(hasExpandColumn)) * UTILITY_COLUMN_WIDTH;
+};
+
+/**
+ * An ellipsis column's plain text (a string or number, from its dataIndex or its render) shows in full in a Tooltip
+ * when cut short, as TableCell's text does, in place of antd's browser title. `ellipsis: { showTitle: false }` turns both off.
+ */
+export const withFullTextTooltip = <T,>(column: ColumnType<T>): ColumnType<T> => {
+    const { ellipsis, render } = column;
+    if (!(ellipsis === true || (typeof ellipsis === 'object' && ellipsis.showTitle))) return column;
+    return {
+        ...column,
+        ellipsis: { showTitle: false },
+        render: (value, record, index) => {
+            const node = render ? render(value, record, index) : value;
+            if (typeof node !== 'string' && typeof node !== 'number') return node;
+            return (
+                <FullText title={node}>
+                    <span className='table-cell-plain'>{node}</span>
+                </FullText>
+            );
+        },
+    };
 };
 
 /** Maps every leaf column, keeping groups and their order. */
