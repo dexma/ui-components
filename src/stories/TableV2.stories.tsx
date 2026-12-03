@@ -387,11 +387,11 @@ export const InsideABox = () => (
         <Row>
             <Cell xs={12}>
                 <Paragraph margin='1rem 0 1rem 0'>
-                    Inside a box, such as a dashboard widget (Figma 7142:16760, work in progress): showCard=false drops the table&apos;s own card, so the table sits straight in the box. The footer stays.
+                    Inside a box, such as a dashboard widget (Figma 7142:16760, work in progress): showCard=false drops the table&apos;s own card, so the table sits straight in the box, 4px inside its border, as in the frame. The footer stays.
                 </Paragraph>
             </Cell>
             <Cell xs={12}>
-                <div style={{ background: color.white, border: `1px solid ${color.gray200}`, borderRadius: 8, padding: 16 }}>
+                <div style={{ background: color.white, border: `1px solid ${color.gray200}`, borderRadius: 8, padding: 4 }}>
                     <TableV2
                         dataSource={dataTable.slice(0, 5)}
                         columns={columnsTable}
@@ -584,7 +584,7 @@ const cellTypeRows: CellTypeRow[] = [
         ),
     },
     { key: 'tags', type: 'Tags', example: <TableCell.Tags tags={['Gas', 'Water']} /> },
-    { key: 'numeric', type: 'Numeric', example: <TableCell.Numeric value='1,204 kWh' comparison={{ value: '+12%', direction: 'up', tone: 'bad' }} secondLine='vs last month' /> },
+    { key: 'numeric', type: 'Numeric', example: <TableCell.Numeric value='1,204 kWh' comparison={{ value: '+12%', direction: 'up', tone: 'bad' }} /> },
     { key: 'badge', type: 'Badge', example: <TableCell.Badge color='irisBlue' ariaLabel='Online' /> },
     {
         key: 'mv',

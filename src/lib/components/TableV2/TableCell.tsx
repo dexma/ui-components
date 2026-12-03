@@ -31,9 +31,10 @@ const TagsCell = ({ tags }: { tags: ReactNode[] }) => (
 );
 
 type Comparison = { value: ReactNode; direction?: 'up' | 'down'; tone: 'good' | 'bad' | 'neutral' };
-type NumericProps = { value: ReactNode; comparison?: Comparison; secondLine?: ReactNode };
+// Two lines at most (design, 2 Dec 2026): under the value goes a comparison or a second line, never both.
+type NumericProps = { value: ReactNode } & ({ comparison?: Comparison; secondLine?: never } | { comparison?: never; secondLine?: ReactNode });
 
-/** A right-aligned number, with an optional comparison under it (Figma 7384:64701). The column sets `align: 'right'` so its header lines up. */
+/** A right-aligned number, with a comparison or a second line under it (Figma 7384:64701). The column sets `align: 'right'` so its header lines up. */
 const NumericCell = ({ value, comparison, secondLine }: NumericProps) => {
     const th = useCellTheme();
     const toneColor = { bad: th.color.errorDefault, good: th.color.successDefault, neutral: th.color.gray900 };

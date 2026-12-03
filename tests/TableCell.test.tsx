@@ -38,6 +38,13 @@ describe('TableCell', () => {
         expect(comparison?.parentElement?.classList.contains('table-cell-numeric')).toBe(true);
     });
 
+    it('Numeric takes a comparison or a second line, never both', () => {
+        render(<TableCell.Numeric value='1,204 kWh' secondLine='vs last month' />);
+        expect(screen.getByText('vs last month')).toBeTruthy();
+        // @ts-expect-error: two lines at most (design, 2 Dec 2026).
+        render(<TableCell.Numeric value='1' secondLine='x' comparison={{ value: '+1%', tone: 'good' }} />);
+    });
+
     it('Badge is a named dot', () => {
         render(<TableCell.Badge color='green' ariaLabel='Online' />);
         expect(screen.getByRole('img', { name: 'Online' })).toBeTruthy();

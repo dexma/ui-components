@@ -2,7 +2,7 @@ import { useContext, useEffect, useRef, type KeyboardEvent, type MouseEvent } fr
 import { ThemeContext } from 'styled-components';
 import omit from 'lodash/omit';
 import { Button, Input, type InputRef } from 'antd';
-import type { ColumnType, FilterDropdownProps } from 'antd/es/table/interface';
+import type { ColumnType, FilterDropdownProps, SortOrder } from 'antd/es/table/interface';
 
 import defaultTheme from '@utils/theme';
 import { Icon, Tooltip } from '@components';
@@ -12,9 +12,19 @@ import type { TableLabels } from './labels';
 
 const HeaderIcon = ({ name, active, label }: { name: string; active: boolean; label: string }) => {
     const th = useContext(ThemeContext) || defaultTheme;
-    // The ONE UI icon in both states (Figma 6318:28869): gray500, or primary while active (design, 1 Dec 2026).
+    // Figma's Dexma header only shows the inactive icon (gray500); active uses primary, as antd marks an active filter.
     return <Icon name={name} size={12} ariaLabel={label} color={active ? th.primary : 'gray500'} />;
 };
+
+const filterIconName = (isSearch: boolean, filtered: boolean) => {
+    if (isSearch) return 'search';
+    return filtered ? 'filter' : 'filter_outline';
+};
+
+// The ONE UI sort icon (Figma 6318:28869) in place of antd's carets: gray500, with the half for the current order in primary.
+const SortIcon = ({ sortOrder }: { sortOrder: SortOrder }) => (
+    <Icon name='sort' size={12} className='table-sort-icon' data-order={sortOrder ?? undefined} ariaLabel='' aria-hidden />
+);
 
 // antd sorts a sortable header on click and on Enter, so header controls keep both to themselves.
 const stopSorting = (event: MouseEvent) => event.stopPropagation();
@@ -76,14 +86,15 @@ const SearchDropdown = ({ selectedKeys, setSelectedKeys, confirm, visible, place
     );
 };
 
-/** Turns `info`, `search` and `filters` into the Dexma header controls. App-set `filterIcon`s win. */
+/** Turns `info`, `search`, `filters` and `sorter` into the Dexma header controls. App-set `filterIcon`s and `sortIcon`s win. */
 export const decorateHeader = <T,>(column: LeafColumn<T>, labels: TableLabels, onInfoHover: InfoHoverHandler): ColumnType<T> => {
     const { info, search } = column;
     let next = omit(column, ['info', 'search', 'filterLabel']) as ColumnType<T>;
     if (info) next = { ...next, title: extendTitle(next.title, { after: <HeaderInfo content={info} onHoverChange={onInfoHover} /> }) };
+    if (next.sorter && next.sortIcon === undefined) next = { ...next, sortIcon: SortIcon };
     if (search) next = { ...next, filterDropdown: (props) => <SearchDropdown {...props} placeholder={search.placeholder} labels={labels} /> };
     if ((search || next.filters) && next.filterIcon === undefined) {
-        next = { ...next, filterIcon: (filtered) => <HeaderIcon name={search ? 'search' : 'filter_outline'} active={filtered} label={labels.filterTitle} /> };
+        next = { ...next, filterIcon: (filtered) => <HeaderIcon name={filterIconName(!!search, filtered)} active={filtered} label={labels.filterTitle} /> };
     }
     return next;
 };

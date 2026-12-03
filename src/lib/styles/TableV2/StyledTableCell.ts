@@ -7,8 +7,9 @@ type StyledTableCellProps = {
     theme: Theme;
 };
 
-// One wrapper for every TableCell, styled per cell class. No cell sets a height: row height comes from the
-// table's cell padding, so each cell works at all three sizes (Figma 6290:23430).
+// One wrapper for every TableCell, styled per cell class. A row is always its size's height, whatever its cells hold
+// (design, 2 Dec 2026): cells take one 22px text line, and taller content (two lines, an avatar) centres on it and
+// spreads into the cell padding, as in Figma 7384:64701.
 const StyledTableCell = styled.span<StyledTableCellProps>`
     min-width: 0;
 
@@ -16,6 +17,7 @@ const StyledTableCell = styled.span<StyledTableCellProps>`
         display: flex;
         align-items: center;
         gap: 8px;
+        height: 22px;
     }
     .table-cell-leading {
         display: inline-flex;
@@ -56,6 +58,8 @@ const StyledTableCell = styled.span<StyledTableCellProps>`
         display: flex;
         flex-direction: column;
         align-items: flex-end;
+        justify-content: center;
+        height: 22px;
         text-align: right;
     }
     /* The 12px arrow sits right against the value (Figma 7384:64701); its glyph has its own padding. */

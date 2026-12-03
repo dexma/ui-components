@@ -63,10 +63,14 @@ const StyledTableV2 = styled.div<StyledTableV2Props>`
     ${t}-tbody > tr${t}-row > td${t}-cell${t}-column-sort {
         background-image: linear-gradient(rgba(0, 0, 0, 0.02), rgba(0, 0, 0, 0.02));
     }
-    /* antd's stacked sort arrows come out 13.4px tall at 12px; this makes them 12px, like the other header icons (Figma 1450:29437). */
-    ${t}-column-sorter ${t}-column-sorter-up,
-    ${t}-column-sorter ${t}-column-sorter-down {
-        font-size: 10.75px;
+    /* The ONE UI sort icon, 8px after the title like filter and search; the chevron for the current order turns primary. */
+    .table-sort-icon {
+        flex-shrink: 0;
+        margin-inline-start: 8px;
+    }
+    .table-sort-icon[data-order='ascend'] path:first-child,
+    .table-sort-icon[data-order='descend'] path:last-child {
+        fill: ${(props) => primaryColor(props.theme)};
     }
 
     .table-expand-button,

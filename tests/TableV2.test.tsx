@@ -163,6 +163,28 @@ describe('<TableV2>', () => {
         expect(sortTip.closest('.table-popups')).not.toBeNull();
     });
 
+    it('shows the ONE UI sort icon, marked with the current order, unless the app sets sortIcon', () => {
+        const { container } = render(
+            <TableV2
+                dataSource={dataSource}
+                columns={[
+                    { title: 'Age', dataIndex: 'age', key: 'age', sorter: (a: User, b: User) => a.age - b.age },
+                    { title: 'Name', dataIndex: 'name', key: 'name', sorter: true, sortIcon: () => <i data-testid='own-sort' /> },
+                ]}
+                isPaginated={false}
+            />
+        );
+        const icon = () => container.querySelector('.table-sort-icon')!;
+        expect(container.querySelectorAll('.table-sort-icon')).toHaveLength(1);
+        expect(container.querySelector(`.${p}-column-sorter`)).toBeNull();
+        expect(icon().getAttribute('data-order')).toBeNull();
+        fireEvent.click(screen.getByText('Age'));
+        expect(icon().getAttribute('data-order')).toBe('ascend');
+        fireEvent.click(screen.getByText('Age'));
+        expect(icon().getAttribute('data-order')).toBe('descend');
+        expect(screen.getByTestId('own-sort')).toBeTruthy();
+    });
+
     it('does not sort when the info icon is clicked', () => {
         const onChange = vi.fn();
         render(
