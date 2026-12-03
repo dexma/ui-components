@@ -483,6 +483,60 @@ export const EllipsisAndMinimumWidth = () => (
     </Grid>
 );
 
+type SiteReading = { key: string; site: string; address: string; energy: string; change: string; late: boolean; status: string; meter: string; report: string; reading: number };
+
+const siteReadings: SiteReading[] = [
+    {
+        key: 'long',
+        site: 'Barcelona headquarters, main building',
+        address: 'Carrer de Pallars 193, 08005 Barcelona, Spain',
+        energy: '1,204,567.89 kWh',
+        change: '+12.4% vs the same month last year',
+        late: true,
+        status: 'Data is three days late',
+        meter: 'DEV-0042-ELEC-MAIN-FLOOR-03',
+        report: 'Open the full consumption report',
+        reading: 98765432101234,
+    },
+    { key: 'short', site: 'Madrid', address: 'Gran Vía 1', energy: '12 kWh', change: '+1%', late: false, status: 'On time', meter: 'DEV-7', report: 'View', reading: 42 },
+];
+
+const truncationTooltipColumns: TableV2Column<SiteReading>[] = [
+    { title: 'Text', key: 'site', width: 130, ellipsis: true, render: (_, row) => <TableCell.Text secondLine={row.address}>{row.site}</TableCell.Text> },
+    {
+        title: 'Numeric',
+        key: 'energy',
+        width: 130,
+        align: 'right',
+        ellipsis: true,
+        render: (_, row) => <TableCell.Numeric value={row.energy} comparison={{ value: row.change, direction: 'up', tone: 'bad' }} />,
+    },
+    { title: 'Feedback', key: 'status', width: 130, ellipsis: true, render: (_, row) => <TableCell.Feedback status={row.late ? 'warning' : 'success'}>{row.status}</TableCell.Feedback> },
+    { title: 'Code', key: 'meter', width: 130, ellipsis: true, render: (_, row) => <TableCell.Code>{row.meter}</TableCell.Code> },
+    { title: 'Action', key: 'report', width: 130, ellipsis: true, render: (_, row) => <TableCell.Action onClick={() => undefined}>{row.report}</TableCell.Action> },
+    { title: 'Plain text', dataIndex: 'address', width: 130, ellipsis: true },
+    { title: 'Plain number', dataIndex: 'reading', width: 130, align: 'right', ellipsis: true },
+];
+
+export const TruncationTooltips = () => (
+    <Grid fluid>
+        <Row>
+            <Cell xs={12}>
+                <Paragraph margin='1rem 0 1rem 0'>
+                    In a column with ellipsis: true, text that doesn&apos;t fit ends in &ldquo;…&rdquo;. Hover it to read it in full in a tooltip; text that fits shows none. The first row is cut short in
+                    every column, the second fits. Plain text and numbers, from dataIndex or a render that returns them, get the same tooltip; other custom content doesn&apos;t.
+                </Paragraph>
+            </Cell>
+            <Cell xs={12}>
+                {/* 7 columns x 130px, plus the card's 4px padding and 1px border each side: the columns don't widen with the canvas, so the first row stays cut short. */}
+                <div style={{ maxWidth: 920 }}>
+                    <TableV2 dataSource={siteReadings} columns={truncationTooltipColumns} isPaginated={false} />
+                </div>
+            </Cell>
+        </Row>
+    </Grid>
+);
+
 const joinedDates = ['2024-01-15', '2025-03-02', '2024-07-21', '2025-11-30', '2024-05-08'];
 const memberData = sortableData.map((row, i) => ({ ...row, joined: joinedDates[i] }));
 type Member = (typeof memberData)[number];

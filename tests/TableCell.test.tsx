@@ -29,7 +29,6 @@ describe('TableCell', () => {
 
     it('Numeric shows the value and a toned comparison with an arrow', () => {
         const { container } = render(<TableCell.Numeric value='1,204 kWh' comparison={{ value: '+12%', direction: 'up', tone: 'bad' }} />);
-        expect(screen.getByText('1,204 kWh')).toBeTruthy();
         const comparison = container.querySelector('.table-cell-comparison');
         expect(comparison).toHaveStyle({ color: '#EB1212' }); // theme errorDefault
         expect(comparison?.querySelector('svg')).not.toBeNull();
@@ -43,6 +42,39 @@ describe('TableCell', () => {
         expect(screen.getByText('vs last month')).toBeTruthy();
         // @ts-expect-error: two lines at most (design, 2 Dec 2026).
         render(<TableCell.Numeric value='1' secondLine='x' comparison={{ value: '+1%', tone: 'good' }} />);
+    });
+
+    // Layout-free check: jsdom can't measure, so assert the rules that make the text end in "…" in an ellipsis column.
+    it('Numeric, Feedback, Code and Action truncate their text', () => {
+        render(
+            <>
+                <TableCell.Numeric value='1,204 kWh' comparison={{ value: '+12%', direction: 'up', tone: 'bad' }} />
+                <TableCell.Numeric value='1,204 kWh' secondLine='vs last month' />
+                <TableCell.Feedback status='warning'>Late data</TableCell.Feedback>
+                <TableCell.Code>DEV-0042</TableCell.Code>
+                <TableCell.Action onClick={() => undefined}>View report</TableCell.Action>
+            </>
+        );
+        ['1,204 kWh', '+12%', 'vs last month', 'Late data', 'DEV-0042', 'View report'].forEach((text) => {
+            const el = screen.getAllByText(text)[0];
+            expect(getComputedStyle(el).textOverflow, text).toBe('ellipsis');
+            expect(getComputedStyle(el).overflow, text).toBe('hidden');
+        });
+    });
+
+    it('shows cut-short text in full in a tooltip, and no tooltip while it fits', async () => {
+        render(<TableCell.Numeric value='1,204 kWh' />);
+        const value = screen.getByText('1,204 kWh');
+        fireEvent.mouseEnter(value);
+        await new Promise((resolve) => {
+            setTimeout(resolve, 300);
+        });
+        expect(screen.queryByRole('tooltip')).toBeNull();
+
+        Object.defineProperties(value, { scrollWidth: { value: 200 }, clientWidth: { value: 100 } }); // jsdom has no layout
+        fireEvent.mouseLeave(value);
+        fireEvent.mouseEnter(value);
+        expect((await screen.findByRole('tooltip')).textContent).toBe('1,204 kWh');
     });
 
     it('Badge is a named dot', () => {

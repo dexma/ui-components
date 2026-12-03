@@ -14,7 +14,7 @@ import { StyledResult } from '@styles/Result/StyledResult';
 import { StyledTableV2, StyledTablePopups, tablePrefixCls } from '@styles/TableV2/StyledTableV2';
 import { AnyObject } from 'antd/lib/_util/type';
 import type { ColumnsType, ColumnType } from 'antd/es/table/interface';
-import { ellipsisScrollX, getLeafColumns, isFilterable, mapLeafColumns, type TableV2Column } from './columns';
+import { ellipsisScrollX, getLeafColumns, isFilterable, mapLeafColumns, withFullTextTooltip, type TableV2Column } from './columns';
 import { FilterBar, useColumnFilters } from './filters';
 import { CollapseAllButton, getRowKey, useExpandAll } from './expandAll';
 import { decorateHeader } from './header';
@@ -292,7 +292,7 @@ const TableV2Body = <RecordType extends AnyObject>({ popupHost, ...allProps }: T
                     ...utilityColumns,
                     ...normalizeColumnTitles(
                         mapLeafColumns(isExpanded ? getColumnsExpanded() : columns ?? [], (column, key) => {
-                            let next = decorateHeader(column, labels, onInfoHover);
+                            let next = withFullTextTooltip(decorateHeader(column, labels, onInfoHover));
                             if (isFilterable(column)) next = { ...next, filteredValue: filters.valueFor(column, key) };
                             if (isTree && key === firstLeafKey) next = indentByLevel(next);
                             return next;

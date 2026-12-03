@@ -287,6 +287,9 @@ describe('<TableV2>', () => {
         const [nameCell, addressCell] = Array.from(screen.getByTestId('table').querySelectorAll('tr[data-row-key="1"] > td'));
         expect(nameCell.classList.contains(`${p}-cell-ellipsis`)).toBe(true);
         expect(addressCell.classList.contains(`${p}-cell-ellipsis`)).toBe(false);
+        // Cut-short text shows in a Tooltip, as TableCell's does, not in the browser's title.
+        expect(nameCell.getAttribute('title')).toBeNull();
+        expect(nameCell.querySelector('.table-cell-plain')?.textContent).toBe(nameCell.textContent);
     });
 
     it('sizes a truncating table to the 60px floor', () => {

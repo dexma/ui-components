@@ -1,14 +1,21 @@
-import { Children, useContext, type MouseEvent, type ReactNode } from 'react';
+import { Children, cloneElement, useContext, useState, type MouseEvent, type ReactElement, type ReactNode } from 'react';
 import { ThemeContext } from 'styled-components';
 
 import defaultTheme, { type Theme } from '@utils/theme';
-import { Button, Dropdown, Icon, type DropdownContent } from '@components';
+import { Button, Dropdown, Icon, Tooltip, type DropdownContent } from '@components';
 import { StyledTableCell } from '@styles/TableV2/StyledTableCell';
 
 const useCellTheme = (): Theme => useContext(ThemeContext) || defaultTheme;
 const clampPercent = (value: number) => Math.min(100, Math.max(0, value));
 // Interactive cells keep their clicks (menu items included, which bubble through React) from the row's onClick.
 const keepClickInCell = (event: MouseEvent) => event.stopPropagation();
+
+/** Hover shows `title` in a Tooltip, but only while its child is cut short by an ellipsis (it's measured on mouse enter). */
+export const FullText = ({ title, children }: { title: ReactNode; children: ReactElement }) => {
+    const [isCut, setIsCut] = useState(false);
+    const measure = (event: MouseEvent<HTMLElement>) => setIsCut(event.currentTarget.scrollWidth > event.currentTarget.clientWidth);
+    return <Tooltip title={isCut ? title : undefined}>{cloneElement(children, { onMouseEnter: measure })}</Tooltip>;
+};
 
 type TextProps = { children: ReactNode; secondLine?: ReactNode; leading?: ReactNode };
 
@@ -17,8 +24,14 @@ const TextCell = ({ children, secondLine, leading }: TextProps) => (
     <StyledTableCell theme={useCellTheme()} className='table-cell-text'>
         {leading && <span className='table-cell-leading'>{leading}</span>}
         <span className='table-cell-lines'>
-            <span>{children}</span>
-            {secondLine && <span className='table-cell-second-line'>{secondLine}</span>}
+            <FullText title={children}>
+                <span>{children}</span>
+            </FullText>
+            {secondLine && (
+                <FullText title={secondLine}>
+                    <span className='table-cell-second-line'>{secondLine}</span>
+                </FullText>
+            )}
         </span>
     </StyledTableCell>
 );
@@ -40,14 +53,22 @@ const NumericCell = ({ value, comparison, secondLine }: NumericProps) => {
     const toneColor = { bad: th.color.errorDefault, good: th.color.successDefault, neutral: th.color.gray900 };
     return (
         <StyledTableCell theme={th} className='table-cell-numeric'>
-            <span className='table-cell-numeric-line'>{value}</span>
+            <FullText title={value}>
+                <span className='table-cell-numeric-line'>{value}</span>
+            </FullText>
             {comparison && (
                 <span className='table-cell-comparison' style={{ color: toneColor[comparison.tone] }}>
                     {comparison.direction && <Icon name={`arrow_narrow_${comparison.direction}`} size={12} color={toneColor[comparison.tone]} ariaLabel='' aria-hidden />}
-                    {comparison.value}
+                    <FullText title={comparison.value}>
+                        <span className='table-cell-truncate'>{comparison.value}</span>
+                    </FullText>
                 </span>
             )}
-            {secondLine && <span className='table-cell-second-line'>{secondLine}</span>}
+            {secondLine && (
+                <FullText title={secondLine}>
+                    <span className='table-cell-second-line'>{secondLine}</span>
+                </FullText>
+            )}
         </StyledTableCell>
     );
 };
@@ -111,7 +132,9 @@ const FeedbackCell = ({ status, variant = 'border', children }: FeedbackProps) =
             style={{ background: solid ? tones.strong : tones.tint, borderColor: solid ? tones.strong : tones.border, color: solid ? color.white : color.gray900 }}
         >
             <Icon name={feedbackIcons[status]} size={16} color={solid ? color.white : tones.strong} ariaLabel='' aria-hidden />
-            {children}
+            <FullText title={children}>
+                <span className='table-cell-truncate'>{children}</span>
+            </FullText>
         </StyledTableCell>
     );
 };
@@ -124,15 +147,19 @@ const BooleanCell = ({ value, trueLabel, falseLabel }: { value: boolean; trueLab
 
 /** Monospace text, such as ids. */
 const CodeCell = ({ children }: { children: ReactNode }) => (
-    <StyledTableCell theme={useCellTheme()} as='code' className='table-cell-code'>
-        {children}
-    </StyledTableCell>
+    <FullText title={children}>
+        <StyledTableCell theme={useCellTheme()} as='code' className='table-cell-code'>
+            {children}
+        </StyledTableCell>
+    </FullText>
 );
 
 /** A link-style action. */
 const ActionCell = ({ children, onClick }: { children: string; onClick: () => void }) => (
     <StyledTableCell theme={useCellTheme()} className='table-cell-action' onClick={keepClickInCell}>
-        <Button variant='link' text={children} onClick={onClick} />
+        <FullText title={children}>
+            <Button variant='link' text={children} onClick={onClick} />
+        </FullText>
     </StyledTableCell>
 );
 
