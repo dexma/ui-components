@@ -22,7 +22,8 @@ export const Checkbox = withDataId(({ checked, disabled, dataId, children, ...pr
                 },
             }}
         >
-            <CheckboxAntd disabled={disabled} checked={checked} aria-checked={checked} aria-disabled={disabled} {...props}>
+            {/* antd passes unknown props to the box's <input>, so box clicks carry the data-id; a consumer's own data-id in props wins */}
+            <CheckboxAntd data-id={dataId} disabled={disabled} checked={checked} aria-checked={checked} aria-disabled={disabled} {...props}>
                 {children && <span data-id={dataId}>{children}</span>}
             </CheckboxAntd>
         </ConfigProvider>
