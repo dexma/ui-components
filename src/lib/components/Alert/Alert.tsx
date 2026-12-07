@@ -55,7 +55,18 @@ export const Alert = ({ type = 'warning', closable = false, message, description
     );
 
     return closed ? null : (
-        <StyledAlert data-testid='alert' role='alert' $showIcon={showIcon} $type={type} $description={description} $message={message} theme={th} aria-live={ariaLive} {...props}>
+        <StyledAlert
+            data-testid='alert'
+            role='alert'
+            $showIcon={showIcon}
+            $closable={closable}
+            $type={type}
+            $description={description}
+            $message={message}
+            theme={th}
+            aria-live={ariaLive}
+            {...props}
+        >
             <span data-testid='alert-message' className='message'>
                 {showIcon && (
                     <Icon
