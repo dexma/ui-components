@@ -782,6 +782,37 @@ describe('<TableV2>', () => {
             expect(screen.getByRole('button', { name: 'Close everything' })).toBeTruthy();
         });
 
+        it('lets locale override the lang texts of the search dropdown, the View button and its panel', async () => {
+            const locale = { filterConfirm: 'Buscar', view: 'Vista app', displayed: (shown: number, total: number) => `${shown} de ${total}`, dragToReorder: 'Arrastrar', resetDefault: 'Restablecer' };
+            render(
+                <TableV2
+                    lang='es'
+                    locale={locale}
+                    dataSource={dataSource}
+                    columns={[{ title: 'Name', dataIndex: 'name', key: 'name', search: { placeholder: 'Search' } }]}
+                    isPaginated={false}
+                    columnView={{ title: 'Users' }}
+                />
+            );
+            fireEvent.click(screen.getByRole('button', { name: 'Vista app' }));
+            const panel = within(await screen.findByRole('dialog', { name: 'Users' }));
+            expect(panel.getByText('1 de 1')).toBeTruthy();
+            expect(panel.getByText('Arrastrar')).toBeTruthy();
+            expect(panel.getByRole('button', { name: 'Restablecer' })).toBeTruthy();
+            fireEvent.click(document.querySelector(`.${p}-filter-trigger`)!);
+            expect(await screen.findByRole('button', { name: 'Buscar' })).toBeTruthy();
+        });
+
+        it("keeps antd's empty picture under a text emptyText", () => {
+            render(<TableV2 locale={{ emptyText: 'Nothing here' }} dataSource={[]} columns={columns} isPaginated={false} />);
+            expect(screen.getByText('Nothing here').closest('.ant-empty')?.querySelector('svg')).toBeTruthy();
+        });
+
+        it('lets paginationLocale override the footer texts', () => {
+            render(<TableV2 lang='es' paginationLocale={{ items_per_page: '/ página app' }} dataSource={dataSource} columns={columns} totalRegisters={100} showSizeChanger />);
+            expect(screen.getByTitle('10 / página app')).toBeTruthy();
+        });
+
         it('names the row arrows by their action, without a separate expanded state', () => {
             render(<TableV2 dataSource={tree} columns={[categoryColumn]} isPaginated={false} />);
             const arrow = screen.getByRole('button', { name: 'Expand row' });
@@ -1182,6 +1213,12 @@ describe('<TableV2>', () => {
                 };
                 render(<Page />);
                 expect((screen.getByRole('button', { name: 'View' }) as HTMLButtonElement).disabled).toBe(true);
+            });
+
+            it("names an app-placed View button from its locale, over lang", () => {
+                const Page = () => <ColumnViewButton view={useColumnView(columns)} title='Users' lang='de' locale={{ view: 'Columns' }} />;
+                render(<Page />);
+                expect(screen.getByRole('button', { name: 'Columns' })).toBeTruthy();
             });
 
             it('keeps an open panel open but locked while the table loads', async () => {

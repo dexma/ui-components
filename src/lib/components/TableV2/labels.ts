@@ -49,20 +49,30 @@ export type TableLabels = Omit<TableTexts, 'expandRow' | 'collapseRow'> & {
     collapse: string;
 };
 
+/** The View button and panel texts, which antd has no string for. */
+export type ColumnViewTexts = Pick<TableTexts, 'view' | 'displayed' | 'dragToReorder' | 'resetDefault'>;
+
+/** TableV2's `locale`: antd's table strings, plus the View button and panel texts, so an app can translate them all. */
+export type TableV2Locale = TableLocale & Partial<ColumnViewTexts>;
+
 /**
  * Labels from the table's `locale`, then antd's locale (the `lang` one, set by TableV2, or the app's), then the
  * table's own texts for `lang`, then English.
  */
-export const useTableLabels = (locale?: TableLocale, lang?: TableLang): TableLabels => {
+export const useTableLabels = (locale?: TableV2Locale, lang?: TableLang): TableLabels => {
     const { locale: antdLocale } = useContext(AntdConfigProvider.ConfigContext);
     const { expandRow, collapseRow, ...own } = texts[lang ?? 'en'];
     const antd = { ...antdLocale?.Table, ...locale };
     return {
+        ...own,
         filterTitle: antd.filterTitle ?? 'Filter menu',
         filterConfirm: antd.filterConfirm ?? 'OK',
         filterReset: antd.filterReset ?? 'Reset',
         expand: antd.expand ?? expandRow,
         collapse: antd.collapse ?? collapseRow,
-        ...own,
+        view: locale?.view ?? own.view,
+        displayed: locale?.displayed ?? own.displayed,
+        dragToReorder: locale?.dragToReorder ?? own.dragToReorder,
+        resetDefault: locale?.resetDefault ?? own.resetDefault,
     };
 };

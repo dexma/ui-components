@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import styled, { ThemeContext } from 'styled-components';
 import omit from 'lodash/omit';
 import classNames from 'classnames';
-import { ConfigProvider as AntdConfigProvider, Table as TableAntDesign, type TableProps as AntDTableProps } from 'antd';
+import { ConfigProvider as AntdConfigProvider, Empty, Table as TableAntDesign, type PaginationProps as AntDPaginationProps, type TableProps as AntDTableProps } from 'antd';
 import { ConfigProvider } from '@components/ConfigProvider/ConfigProvider';
 import { getLocale } from '@components/DatePicker/datePickerUtils';
 
@@ -18,11 +18,11 @@ import { ellipsisScrollX, getLeafColumns, isFilterable, mapLeafColumns, withFull
 import { FilterBar, useColumnFilters, type ColumnFilters } from './filters';
 import { CollapseAllButton, getRowKey, useExpandAll } from './expandAll';
 import { decorateHeader } from './header';
-import { useTableLabels, type TableLabels, type TableLang } from './labels';
+import { useTableLabels, type TableLabels, type TableLang, type TableV2Locale } from './labels';
 import { ColumnViewButton, useColumnView, useFocusBack, type ColumnView } from './columnView';
 
 export type { TableV2Column } from './columns';
-export type { TableLang } from './labels';
+export type { TableLang, TableV2Locale } from './labels';
 
 const StyledTableLoading = styled.div`
     display: flex;
@@ -150,6 +150,13 @@ export type TableV2Props<RecordType> = {
     filterSummary?: React.ReactNode;
     /** The table's language, as DatePicker's `lang`: antd's strings (sorting, filters, pages) and the table's own labels. */
     lang?: TableLang;
+    /**
+     * The table's texts, each one winning over `lang`: antd's (`emptyText` as text keeps antd's empty picture) and the
+     * View button and panel's.
+     */
+    locale?: TableV2Locale;
+    /** The footer's texts ("/ page", page tooltips), each one winning over `lang`. */
+    paginationLocale?: AntDPaginationProps['locale'];
     /** Accessible name of each chip's remove button. Defaults to the `lang` text. */
     removeFilterAriaLabel?: (chipText: string) => string;
     /** Accessible name of the collapse-all button. Defaults to the `lang` text. */
@@ -160,7 +167,7 @@ export type TableV2Props<RecordType> = {
      * `<ColumnViewButton>`.
      */
     columnView?: { title: string } | ColumnView<RecordType>;
-} & Omit<AntDTableProps<RecordType>, 'columns' | 'pagination' | AppStylingProps>;
+} & Omit<AntDTableProps<RecordType>, 'columns' | 'pagination' | 'locale' | AppStylingProps>;
 
 const NBSP = ' ';
 // Left and right cell padding at every size (the cellPaddingInline tokens below).
@@ -225,6 +232,8 @@ const TableV2Body = <RecordType extends AnyObject>({ popupHost, view, filters, .
         'onChange',
         'filterSummary',
         'lang',
+        'locale',
+        'paginationLocale',
         'removeFilterAriaLabel',
         'collapseAllAriaLabel',
         'columnView',
@@ -296,12 +305,13 @@ const TableV2Body = <RecordType extends AnyObject>({ popupHost, view, filters, .
         getCheckboxProps: (record: RecordType) => ({ 'aria-label': rowsCanBeSelectAriaLabel, ...rowSelection.getCheckboxProps?.(record) }),
     };
     const viewTitle = columnView && 'title' in columnView ? columnView.title : undefined;
+    const emptyText = typeof locale?.emptyText === 'string' ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={locale.emptyText} /> : locale?.emptyText;
     return (
         <>
             {(filters.chips.length > 0 || viewTitle) && (
                 <div className='table-toolbar'>
                     <FilterBar summary={filterSummary} chips={filters.chips} removeAriaLabel={removeFilterAriaLabel ?? labels.removeFilter} onRemove={filters.remove} />
-                    {viewTitle && <ColumnViewButton view={view} title={viewTitle} lang={lang} popupHost={popupHost} />}
+                    {viewTitle && <ColumnViewButton view={view} title={viewTitle} lang={lang} locale={locale} popupHost={popupHost} />}
                 </div>
             )}
             <TableAntDesign
@@ -331,6 +341,7 @@ const TableV2Body = <RecordType extends AnyObject>({ popupHost, view, filters, .
                 scroll={minScrollX === undefined ? scroll : { ...scroll, x: minScrollX }}
                 onChange={filters.handleChange}
                 dataSource={data}
+                locale={locale && { ...locale, emptyText }}
                 {...tableProps}
             />
         </>
@@ -360,6 +371,7 @@ export const TableV2 = <RecordType extends AnyObject>(props: TableV2Props<Record
         nextDotsPageAriaLabel,
         showCard = true,
         lang,
+        paginationLocale,
         getPopupContainer,
         columnView,
         onChange,
@@ -505,6 +517,7 @@ export const TableV2 = <RecordType extends AnyObject>(props: TableV2Props<Record
                                         showSizeChanger={showSizeChanger}
                                         showTotal={showTotal}
                                         pageSizeOptions={pageSizeOptions}
+                                        locale={paginationLocale}
                                         totalBoundaryShowSizeChanger={!showSizeChanger ? Infinity : 50}
                                         onChange={(page, size) => {
                                             const nextPage = size !== actualPageSize ? 1 : page;

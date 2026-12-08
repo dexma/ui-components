@@ -6,7 +6,7 @@ import defaultTheme from '@utils/theme';
 import { Button, Checkbox, Icon } from '@components';
 import { StyledColumnView } from '@styles/TableV2/StyledTableV2';
 import { columnKey, type TableV2Column } from './columns';
-import { useTableLabels, type TableLang } from './labels';
+import { useTableLabels, type ColumnViewTexts, type TableLang } from './labels';
 
 /** The user's choice: column keys in their order (`null` follows `columns`), and the keys hidden. */
 type ColumnViewState ={ order: string[] | null; hidden: string[] };
@@ -113,6 +113,8 @@ export type ColumnViewButtonProps<T> = {
     title: string;
     /** The language of the button and panel texts, as TableV2's `lang`. */
     lang?: TableLang;
+    /** The button and panel texts, as TableV2's `locale`: each one given wins over `lang`. */
+    locale?: Partial<ColumnViewTexts>;
     /** TableV2's popup layer. Without it, the panel opens where antd's ConfigProvider puts popups (body by default). */
     popupHost?: HTMLElement | null;
 };
@@ -120,9 +122,9 @@ export type ColumnViewButtonProps<T> = {
 const PANEL_INNER_STYLE = { padding: 0, borderRadius: 8, boxShadow: '0 4px 12px #00000026, 0 0 1px #0000002e' };
 
 /** The View button and its panel (Figma 7525:107472): show, hide and reorder the table's columns. Place it anywhere. */
-export const ColumnViewButton = <T,>({ view, title, lang, popupHost }: ColumnViewButtonProps<T>) => {
+export const ColumnViewButton = <T,>({ view, title, lang, locale, popupHost }: ColumnViewButtonProps<T>) => {
     const th = useContext(ThemeContext) || defaultTheme;
-    const labels = useTableLabels(undefined, lang);
+    const labels = useTableLabels(locale, lang);
     const shown = view.items.filter((item) => item.visible).length;
     const keys = view.items.map((item) => item.key);
     const listRef = useRef<HTMLUListElement>(null);
