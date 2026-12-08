@@ -220,9 +220,10 @@ describe('Data Id', () => {
         expect(Array.from(dropdown)).toHaveLength(1);
     });
 
-    it('<Checkbox> should not have data-id', () => {
+    it('<Checkbox> without a label should have the default data-id on its box', () => {
         const { container } = render(<Checkbox />);
         const checkbox = container.querySelectorAll("[data-id='checkbox']");
-        expect(Array.from(checkbox)).toHaveLength(0);
+        expect(Array.from(checkbox)).toHaveLength(1);
+        expect(checkbox[0].tagName).toBe('INPUT');
     });
 });

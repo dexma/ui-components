@@ -86,4 +86,28 @@ describe('<Alert>', () => {
         const icon = getByTestId('alert-icon-warning');
         expect(window.getComputedStyle(icon).flexShrink).toBe('0');
     });
+    it('Should grow with a message that wraps instead of keeping a fixed height', () => {
+        const message = 'A long message that wraps over several lines when the alert is narrow. '.repeat(5);
+        const { getByTestId } = render(<Alert message={message} type='warning' showIcon />);
+        const style = window.getComputedStyle(getByTestId('alert'));
+        expect(style.height).toBe('');
+        expect(style.minHeight).toBe('40px');
+        expect(style.lineHeight).toBe('20px');
+    });
+    it('Should align the icon with the first line of a message', () => {
+        const { getByTestId } = render(<Alert message='Warning Tips' type='warning' showIcon />);
+        expect(window.getComputedStyle(getByTestId('alert-message')).alignItems).toBe('flex-start');
+    });
+    it('Should keep the icon centred next to a description', () => {
+        const { getByTestId } = render(<Alert description='Warning Tips' type='warning' showIcon />);
+        expect(window.getComputedStyle(getByTestId('alert-message')).alignItems).toBe('center');
+    });
+    it('Should keep the text clear of the close icon', () => {
+        const { getByTestId } = render(<Alert message='Warning Tips' type='warning' closable />);
+        expect(window.getComputedStyle(getByTestId('alert')).paddingRight).toBe('50px');
+    });
+    it('Should keep the side padding when it cannot be closed', () => {
+        const { getByTestId } = render(<Alert message='Warning Tips' type='warning' />);
+        expect(window.getComputedStyle(getByTestId('alert')).paddingRight).toBe('20px');
+    });
 });

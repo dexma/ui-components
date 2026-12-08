@@ -55,6 +55,7 @@ type StyledAlertProps = {
     $description?: ReactNode;
     $message: ReactNode;
     $showIcon?: boolean;
+    $closable?: boolean;
     theme: Theme;
 };
 
@@ -72,9 +73,9 @@ const StyledAlert = styled.div<StyledAlertProps>`
     align-content: center;
     align-items: flex-start;
     flex-direction: column;
-    padding: 0 20px;
-    height: 40px;
-    line-height: 40px;
+    padding: 9px 20px;
+    min-height: 40px;
+    line-height: 20px;
     justify-content: center;
     ${(props) => {
         let iconColor;
@@ -149,6 +150,14 @@ const StyledAlert = styled.div<StyledAlertProps>`
     }
 
     ${(props: StyledAlertProps) =>
+        !props.$description &&
+        css`
+            .message {
+                align-items: flex-start;
+            }
+        `}
+
+    ${(props: StyledAlertProps) =>
         props.$description &&
         css`
             height: auto;
@@ -173,6 +182,12 @@ const StyledAlert = styled.div<StyledAlertProps>`
             .icon-close {
                 top: 17px;
             }
+        `}
+
+    ${(props: StyledAlertProps) =>
+        props.$closable &&
+        css`
+            padding-right: 50px;
         `}
 `;
 
