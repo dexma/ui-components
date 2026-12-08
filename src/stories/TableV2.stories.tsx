@@ -1,8 +1,8 @@
-import { Key, useState } from 'react';
+import { Key, useEffect, useState } from 'react';
 import type { ColumnsType } from 'antd/es/table';
-import type { FilterValue } from 'antd/es/table/interface';
+import type { FilterValue, SorterResult } from 'antd/es/table/interface';
 
-import { Result, ResultVariants, Grid, Row, Cell, Paragraph, TableV2, buildTableV2WithDataId, type TableV2Column, Icon, TableCell } from '@components';
+import { Result, ResultVariants, Grid, Row, Cell, Paragraph, TableV2, buildTableV2WithDataId, type TableV2Column, Icon, TableCell, ColumnViewButton, useColumnView } from '@components';
 import { color } from '@utils/theme';
 import { type User, columnsTable, dataTable } from '../../tests/mock/Table';
 
@@ -702,3 +702,121 @@ export const CellTypes = () => (
         ))}
     </Grid>
 );
+
+const columnViewColumns: TableV2Column<User>[] = [
+    { title: 'Name', dataIndex: 'name', key: 'name', search: { placeholder: 'Search name' }, onFilter: (value, row) => row.name.toLowerCase().includes(String(value).toLowerCase()) },
+    { title: 'Age', dataIndex: 'age', key: 'age' },
+    { title: 'Address', dataIndex: 'address', key: 'address' },
+];
+
+export const ColumnView = () => (
+    <Grid fluid>
+        <Row>
+            <Cell xs={12}>
+                <Paragraph margin='1rem 0 1rem 0'>
+                    <code>{'columnView={{ title }}'}</code> adds the View button: untick a column to hide it, drag its handle (or press ↑/↓ on it) to move it. Hiding a filtered column clears its filter. The choice lasts while the table is mounted.
+                </Paragraph>
+            </Cell>
+            <Cell xs={12}>
+                <TableV2 dataSource={dataTable.slice(0, 5)} columns={columnViewColumns} columnView={{ title: 'Users' }} isPaginated={false} />
+            </Cell>
+        </Row>
+    </Grid>
+);
+
+export const ColumnViewOutsideTheTable = () => {
+    const view = useColumnView(columnViewColumns);
+    return (
+        <Grid fluid>
+            <Row>
+                <Cell xs={12}>
+                    <Paragraph margin='1rem 0 1rem 0'>
+                        To put the View button anywhere in the page, hold the view yourself: <code>const view = useColumnView(columns, {'{ isLoading }'})</code>, then{' '}
+                        <code>{"<ColumnViewButton view={view} title='Users' />"}</code> where you want it and <code>{'<TableV2 columns={columns} columnView={view} />'}</code>. Pass the same columns to both.
+                    </Paragraph>
+                </Cell>
+                <Cell xs={12}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+                        <Paragraph margin='0'>Users</Paragraph>
+                        <ColumnViewButton view={view} title='Users' />
+                    </div>
+                    <TableV2 dataSource={dataTable.slice(0, 5)} columns={columnViewColumns} columnView={view} isPaginated={false} />
+                </Cell>
+            </Row>
+        </Grid>
+    );
+};
+
+// The mock's rows share one age and one city; these vary them, so sorting and filtering show.
+const cities = ['London', 'Madrid', 'Paris'];
+const serverRows = dataTable.map((row, i) => ({ ...row, age: 20 + ((i * 7) % 40), city: cities[i % cities.length] }));
+type ServerRow = (typeof serverRows)[number];
+type Query = { page: number; pageSize: number; filters: Record<string, FilterValue | null>; sorter: SorterResult<ServerRow> };
+
+// Stands in for the app's API: filters, sorts and pages on the "server", 800 ms later.
+const fetchRows = ({ page, pageSize, filters, sorter: { field, order } }: Query) =>
+    new Promise<{ rows: ServerRow[]; total: number }>((resolve) => {
+        setTimeout(() => {
+            const kept = serverRows.filter((row) => !filters.city?.length || filters.city.includes(row.city));
+            const by = field as 'name' | 'age';
+            const sorted = order ? [...kept].sort((a, b) => String(a[by]).localeCompare(String(b[by]), undefined, { numeric: true }) * (order === 'descend' ? -1 : 1)) : kept;
+            resolve({ rows: sorted.slice((page - 1) * pageSize, page * pageSize), total: kept.length });
+        }, 800);
+    });
+
+// `sorter: true` and filters without `onFilter`: the table only shows the state; the "API" does the work.
+const serverColumns: TableV2Column<ServerRow>[] = [
+    { title: 'Name', dataIndex: 'name', key: 'name', sorter: true },
+    { title: 'Age', dataIndex: 'age', key: 'age', sorter: true },
+    { title: 'City', dataIndex: 'city', key: 'city', filters: cities.map((city) => ({ text: city, value: city })) },
+    { title: 'Address', dataIndex: 'address', key: 'address' },
+];
+
+export const ServerSide = () => {
+    const [query, setQuery] = useState<Query>({ page: 1, pageSize: 10, filters: {}, sorter: {} });
+    const [result, setResult] = useState<{ rows: ServerRow[]; total: number }>();
+    const [isLoading, setIsLoading] = useState(true);
+    useEffect(() => {
+        let current = true;
+        setIsLoading(true);
+        fetchRows(query).then((next) => {
+            if (!current) return;
+            setResult(next);
+            setIsLoading(false);
+        });
+        return () => {
+            current = false;
+        };
+    }, [query]);
+    const view = useColumnView(serverColumns, { isLoading });
+    return (
+        <Grid fluid>
+            <Row>
+                <Cell xs={12}>
+                    <Paragraph margin='1rem 0 1rem 0'>
+                        Every sort, filter, page or hidden column &quot;calls the API&quot; (800 ms here). Meanwhile the table keeps its last rows, dimmed and locked, and so does the View button.
+                    </Paragraph>
+                </Cell>
+                <Cell xs={12}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+                        <Paragraph margin='0'>Users</Paragraph>
+                        <ColumnViewButton view={view} title='Users' />
+                    </div>
+                    <TableV2
+                        dataSource={result?.rows}
+                        columns={serverColumns}
+                        columnView={view}
+                        isLoading={isLoading}
+                        totalRegisters={result?.total}
+                        currentPage={query.page}
+                        pageSize={query.pageSize}
+                        onChange={(_pagination, filters, sorter) =>
+                            setQuery((prev) => ({ ...prev, page: 1, filters, sorter: ([] as SorterResult<ServerRow>[]).concat(sorter)[0] ?? {} }))
+                        }
+                        onPageChange={(page, pageSize) => setQuery((prev) => ({ ...prev, page, pageSize }))}
+                    />
+                </Cell>
+            </Row>
+        </Grid>
+    );
+};

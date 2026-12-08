@@ -52,6 +52,14 @@ export const useExpandAll = <T extends AnyObject>({ dataSource, expandable, rowK
     const expandableRows = collectExpandableRows(dataSource, { ...rowOptions, rowKey });
     const expandableKeys = expandableRows.map(({ key }) => key);
     const [ownKeys, setOwnKeys] = useState<readonly Key[]>(() => (expandable?.defaultExpandAllRows ? expandableKeys : expandable?.defaultExpandedRowKeys ?? []));
+    // The table stays mounted through the app's loads, so defaultExpandAllRows also opens rows that arrive later (the
+    // next page). Rows it has already seen are left alone: one the user closed stays closed.
+    const [seenKeys, setSeenKeys] = useState<ReadonlySet<Key>>(() => new Set(expandableKeys));
+    const unseen = expandableKeys.filter((key) => !seenKeys.has(key));
+    if (unseen.length > 0) {
+        setSeenKeys(new Set([...seenKeys, ...unseen]));
+        if (expandable?.defaultExpandAllRows) setOwnKeys((keys) => [...keys, ...unseen]);
+    }
     const openKeys = expandable?.expandedRowKeys ?? ownKeys;
     const open = new Set(openKeys);
     const levels = rowOptions.type === 'nest' ? collectLevels(dataSource, { childrenColumnName: expandable?.childrenColumnName, rowKey }) : undefined;
