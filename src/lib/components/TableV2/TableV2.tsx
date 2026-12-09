@@ -1,9 +1,9 @@
-import React,{ useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import React,{ useContext, useEffect, useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import styled, { ThemeContext } from 'styled-components';
 import omit from 'lodash/omit';
 import classNames from 'classnames';
-import { ConfigProvider as AntdConfigProvider, Table as TableAntDesign, type TableProps as AntDTableProps } from 'antd';
+import { ConfigProvider as AntdConfigProvider, Empty, Table as TableAntDesign, type PaginationProps as AntDPaginationProps, type TableProps as AntDTableProps } from 'antd';
 import { ConfigProvider } from '@components/ConfigProvider/ConfigProvider';
 import { getLocale } from '@components/DatePicker/datePickerUtils';
 
@@ -15,13 +15,14 @@ import { StyledTableV2, StyledTablePopups, tablePrefixCls } from '@styles/TableV
 import { AnyObject } from 'antd/lib/_util/type';
 import type { ColumnsType, ColumnType } from 'antd/es/table/interface';
 import { ellipsisScrollX, getLeafColumns, isFilterable, mapLeafColumns, withFullTextTooltip, type TableV2Column } from './columns';
-import { FilterBar, useColumnFilters } from './filters';
+import { FilterBar, useColumnFilters, type ColumnFilters } from './filters';
 import { CollapseAllButton, getRowKey, useExpandAll } from './expandAll';
 import { decorateHeader } from './header';
-import { useTableLabels, type TableLabels, type TableLang } from './labels';
+import { useTableLabels, type TableLabels, type TableLang, type TableV2Locale } from './labels';
+import { ColumnViewButton, useColumnView, useFocusBack, type ColumnView } from './columnView';
 
 export type { TableV2Column } from './columns';
-export type { TableLang } from './labels';
+export type { TableLang, TableV2Locale } from './labels';
 
 const StyledTableLoading = styled.div`
     display: flex;
@@ -115,6 +116,11 @@ type AppStylingProps = 'className' | 'style' | 'rootClassName' | 'prefixCls';
 const appStylingProps: AppStylingProps[] = ['className', 'style', 'rootClassName', 'prefixCls'];
 
 export type TableV2Props<RecordType> = {
+    /**
+     * Before the first rows: a skeleton. After: the table stays, dimmed, with its last rows and page count, and can't be
+     * used until loading ends. A load that brings other columns (or none) gets the skeleton again. For a different data
+     * set, give `<TableV2>` a new `key`, so its filters, sort and open rows start afresh.
+     */
     isLoading?: boolean;
     isExpanded?: boolean;
     isPaginated?: boolean;
@@ -144,11 +150,24 @@ export type TableV2Props<RecordType> = {
     filterSummary?: React.ReactNode;
     /** The table's language, as DatePicker's `lang`: antd's strings (sorting, filters, pages) and the table's own labels. */
     lang?: TableLang;
+    /**
+     * The table's texts, each one winning over `lang`: antd's (`emptyText` as text keeps antd's empty picture) and the
+     * View button and panel's.
+     */
+    locale?: TableV2Locale;
+    /** The footer's texts ("/ page", page tooltips), each one winning over `lang`. */
+    paginationLocale?: AntDPaginationProps['locale'];
     /** Accessible name of each chip's remove button. Defaults to the `lang` text. */
     removeFilterAriaLabel?: (chipText: string) => string;
     /** Accessible name of the collapse-all button. Defaults to the `lang` text. */
     collapseAllAriaLabel?: string;
-} & Omit<AntDTableProps<RecordType>, 'columns' | 'pagination' | AppStylingProps>;
+    /**
+     * Lets users hide, show and reorder the columns. `{ title }` adds a View button at the table's top right, `title`
+     * heading its panel. To place the button anywhere else, pass `useColumnView(columns, { isLoading })` here and to a
+     * `<ColumnViewButton>`.
+     */
+    columnView?: { title: string } | ColumnView<RecordType>;
+} & Omit<AntDTableProps<RecordType>, 'columns' | 'pagination' | 'locale' | AppStylingProps>;
 
 const NBSP = ' ';
 // Left and right cell padding at every size (the cellPaddingInline tokens below).
@@ -170,11 +189,15 @@ const useFollowedState = <T,>(prop: T) => {
     return [state, setState] as const;
 };
 
-type TableV2BodyProps<RecordType> = TableV2Props<RecordType> & { popupHost: HTMLElement | null };
+type TableV2BodyProps<RecordType extends AnyObject> = TableV2Props<RecordType> & {
+    popupHost: HTMLElement | null;
+    view: ColumnView<RecordType>;
+    filters: ColumnFilters<RecordType>;
+};
 
-// Mounted only while the table shows, as antd's own table is, so default* props (defaultExpandAllRows,
-// defaultExpandedRowKeys, defaultFilteredValue) apply to the rows that arrive once loading finishes.
-const TableV2Body = <RecordType extends AnyObject>({ popupHost, ...allProps }: TableV2BodyProps<RecordType>) => {
+// Mounted only while the table shows, as antd's own table is, so defaultExpandAllRows and defaultExpandedRowKeys apply
+// to the rows that arrive once loading finishes. Filters and sort live in TableV2, so they outlive it.
+const TableV2Body = <RecordType extends AnyObject>({ popupHost, view, filters, ...allProps }: TableV2BodyProps<RecordType>) => {
     const {
         isExpanded,
         expandable,
@@ -184,7 +207,6 @@ const TableV2Body = <RecordType extends AnyObject>({ popupHost, ...allProps }: T
         locale,
         lang,
         scroll,
-        onChange,
         filterSummary,
         removeFilterAriaLabel,
         collapseAllAriaLabel,
@@ -192,10 +214,10 @@ const TableV2Body = <RecordType extends AnyObject>({ popupHost, ...allProps }: T
         rowClassName,
         rowsCanBeSelectAriaLabel,
         showSorterTooltip = true,
+        columnView,
     } = allProps;
     const labels = useTableLabels(locale, lang);
     const data = dataSource ?? [];
-    const filters = useColumnFilters({ columns, dataSource: data, onChange });
     const expandAll = useExpandAll({ dataSource: data, expandable, rowKey });
 
     const tableProps = omit(allProps, [
@@ -210,8 +232,11 @@ const TableV2Body = <RecordType extends AnyObject>({ popupHost, ...allProps }: T
         'onChange',
         'filterSummary',
         'lang',
+        'locale',
+        'paginationLocale',
         'removeFilterAriaLabel',
         'collapseAllAriaLabel',
+        'columnView',
         'rowClassName',
         'showSorterTooltip',
         'getPopupContainer',
@@ -279,10 +304,21 @@ const TableV2Body = <RecordType extends AnyObject>({ popupHost, ...allProps }: T
         ...(rowSelection.hideSelectAll && !rowSelection.columnTitle ? { columnTitle: NBSP } : {}),
         getCheckboxProps: (record: RecordType) => ({ 'aria-label': rowsCanBeSelectAriaLabel, ...rowSelection.getCheckboxProps?.(record) }),
     };
+    const viewTitle = columnView && 'title' in columnView ? columnView.title : undefined;
+    const emptyText = typeof locale?.emptyText === 'string' ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={locale.emptyText} /> : locale?.emptyText;
     return (
         <>
-            <FilterBar summary={filterSummary} chips={filters.chips} removeAriaLabel={removeFilterAriaLabel ?? labels.removeFilter} onRemove={filters.remove} />
+            {(filters.chips.length > 0 || viewTitle) && (
+                <div className='table-toolbar'>
+                    <FilterBar summary={filterSummary} chips={filters.chips} removeAriaLabel={removeFilterAriaLabel ?? labels.removeFilter} onRemove={filters.remove} />
+                    {viewTitle && <ColumnViewButton view={view} title={viewTitle} lang={lang} locale={locale} popupHost={popupHost} />}
+                </div>
+            )}
             <TableAntDesign
+                // ponytail: once no column it's given is sortable, antd 5.11 falls back to its own last sort, so a hidden
+                // column would keep sorting the rows. A new antd table resets that, and an uncontrolled row selection with
+                // it. Keep hidden columns in antd's columns instead if an antd upgrade brings a column `hidden` prop.
+                key={getLeafColumns(columns).some(({ column }) => column.sorter) ? 'sortable' : 'unsortable'}
                 prefixCls={tablePrefixCls}
                 expandable={mergedExpandable || expandable}
                 rowSelection={mergedRowSelection}
@@ -294,6 +330,7 @@ const TableV2Body = <RecordType extends AnyObject>({ popupHost, ...allProps }: T
                         mapLeafColumns(isExpanded ? getColumnsExpanded() : columns ?? [], (column, key) => {
                             let next = withFullTextTooltip(decorateHeader(column, labels, onInfoHover));
                             if (isFilterable(column)) next = { ...next, filteredValue: filters.valueFor(column, key) };
+                            if (column.sorter) next = { ...next, sortOrder: filters.sortOrderFor(column, key) };
                             if (isTree && key === firstLeafKey) next = indentByLevel(next);
                             return next;
                         })
@@ -304,6 +341,7 @@ const TableV2Body = <RecordType extends AnyObject>({ popupHost, ...allProps }: T
                 scroll={minScrollX === undefined ? scroll : { ...scroll, x: minScrollX }}
                 onChange={filters.handleChange}
                 dataSource={data}
+                locale={locale && { ...locale, emptyText }}
                 {...tableProps}
             />
         </>
@@ -333,9 +371,48 @@ export const TableV2 = <RecordType extends AnyObject>(props: TableV2Props<Record
         nextDotsPageAriaLabel,
         showCard = true,
         lang,
+        paginationLocale,
         getPopupContainer,
+        columnView,
+        onChange,
+        loading: appLoading,
     } = props;
     const rootRef = useRef<HTMLDivElement>(null);
+    const loading = isLoading && !showError;
+    const error = !isLoading && showError && errorContent;
+    const showTable = !loading && !error && columns && dataSource;
+    // Once the table has shown rows (or a load came back empty), a later load keeps it on screen with what it showed (its
+    // rows and page count), dimmed and locked, instead of the skeleton: the user still sees what the app's API call is
+    // based on, and can't start another. Only while the columns stay the same: the old rows may not fit other columns.
+    const columnKeys = getLeafColumns(columns).map(({ key }) => key).join('\n');
+    const [sawLoad, setSawLoad] = useState(false);
+    if (loading && !sawLoad) setSawLoad(true);
+    const [shown, setShown] = useState<{ rows: readonly RecordType[]; total?: number; columnKeys: string } | null>(null);
+    if (showTable && (showTable.length > 0 || sawLoad) && (shown?.rows !== showTable || shown.total !== totalRegisters || shown.columnKeys !== columnKeys)) {
+        setShown({ rows: showTable, total: totalRegisters, columnKeys });
+    }
+    const locked = !!loading && shown?.columnKeys === columnKeys;
+    const focusBack = useFocusBack(locked);
+    // Here, not in TableV2Body: the body unmounts while loading, and the user's choice must outlive that. The app's own
+    // view (useColumnView, for a View button placed outside the table) wins over the table's.
+    const ownView = useColumnView(columns, { isLoading: locked });
+    const view = columnView && 'items' in columnView ? columnView : ownView;
+    // Here too, so the filters and sort the app's API call used outlive loading and the error view.
+    const filters = useColumnFilters({ columns: view.visibleColumns, dataSource: dataSource ?? [], onChange });
+    // A column the user hides takes its filters and sort with it, so no rows stay filtered or sorted by a column nobody
+    // can see. Hooked on the view, so it runs from a View button the app placed outside the table too, even while the
+    // table shows its error. Its leaves are keyed where the table renders them, so a column keyed only by its position
+    // is cleared too.
+    const { onHide } = view;
+    useEffect(() => {
+        onHide.current = (column) => {
+            const hidden = getLeafColumns([column]).map((leaf) => leaf.column);
+            filters.hide(getLeafColumns(view.visibleColumns).flatMap((leaf) => (hidden.includes(leaf.column) ? [leaf.key] : [])));
+        };
+        return () => {
+            onHide.current = null;
+        };
+    });
     const { getPopupContainer: appPopupContainer } = useContext(AntdConfigProvider.ConfigContext);
     const popupContainer = getPopupContainer ?? appPopupContainer;
     // The popup layer (filter dropdowns, sort tooltips) goes where the app keeps its popups: this table's
@@ -369,10 +446,6 @@ export const TableV2 = <RecordType extends AnyObject>(props: TableV2Props<Record
     const [actualPage, setActualPage] = useFollowedState(currentPage);
     const [actualPageSize, setActualPageSize] = useFollowedState(pageSize);
     const th = useContext(ThemeContext) || defaultTheme;
-
-    const loading = isLoading && !showError;
-    const error = !isLoading && showError && errorContent;
-    const showTable = !loading && !error && columns && dataSource;
     return (
         <ConfigProvider
             locale={lang ? getLocale(lang) : undefined}
@@ -410,17 +483,31 @@ export const TableV2 = <RecordType extends AnyObject>(props: TableV2Props<Record
             }}
         >
             <StyledTableV2 ref={rootRef} data-testid='table' theme={th} data-id={dataId} onKeyDownCapture={openFilterFromKeyboard}>
-                {popupParent && createPortal(<StyledTablePopups className='table-popups' ref={setPopupHost} />, popupParent)}
-                <div className={showCard ? 'table-card' : undefined}>
-                    {loading && <TableLoading />}
+                {popupParent && createPortal(<StyledTablePopups className='table-popups' theme={th} ref={setPopupHost} />, popupParent)}
+                <div
+                    className={showCard ? 'table-card' : undefined}
+                    aria-busy={locked || undefined}
+                    onFocus={focusBack}
+                    // React 18's types have no `inert`; the browser blocks clicks, focus and keys inside while it's set.
+                    {...((locked ? { inert: '' } : {}) as HTMLAttributes<HTMLDivElement>)}
+                >
+                    {loading && !locked && <TableLoading />}
                     {error && <TableError> {errorContent} </TableError>}
-                    {showTable && (
+                    {(showTable || locked) && (
                         <>
-                            <TableV2Body {...props} popupHost={popupHost} />
+                            <TableV2Body
+                                {...props}
+                                dataSource={locked ? shown?.rows : dataSource}
+                                loading={locked || appLoading}
+                                columns={view.visibleColumns}
+                                view={view}
+                                filters={filters}
+                                popupHost={popupHost}
+                            />
                             {isPaginated && (
                                 <div className='table-footer'>
                                     <Pagination
-                                        total={totalRegisters}
+                                        total={locked ? shown?.total : totalRegisters}
                                         pageSize={actualPageSize}
                                         current={actualPage}
                                         previousPageAriaLabel={prevPageAriaLabel || ''}
@@ -430,6 +517,7 @@ export const TableV2 = <RecordType extends AnyObject>(props: TableV2Props<Record
                                         showSizeChanger={showSizeChanger}
                                         showTotal={showTotal}
                                         pageSizeOptions={pageSizeOptions}
+                                        locale={paginationLocale}
                                         totalBoundaryShowSizeChanger={!showSizeChanger ? Infinity : 50}
                                         onChange={(page, size) => {
                                             const nextPage = size !== actualPageSize ? 1 : page;

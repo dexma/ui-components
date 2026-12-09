@@ -21,7 +21,7 @@ export type TableV2Column<T> = LeafColumn<T> | GroupColumn<T>;
 const isGroup = <T,>(column: TableV2Column<T>): column is GroupColumn<T> => 'children' in column && Array.isArray(column.children);
 
 // antd's own filter key (getColumnKey and getColumnPos in antd/es/table/util.js), so these keys match the `filters` antd reports.
-const columnKey = (column: { key?: Key; dataIndex?: unknown }, pos: string): string => {
+export const columnKey = (column: { key?: Key; dataIndex?: unknown }, pos: string): string => {
     if (column.key !== undefined && column.key !== null) return String(column.key);
     if (column.dataIndex) return Array.isArray(column.dataIndex) ? column.dataIndex.join('.') : String(column.dataIndex);
     return pos;

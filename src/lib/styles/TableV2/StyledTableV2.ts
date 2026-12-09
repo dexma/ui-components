@@ -1,7 +1,7 @@
 import styled, { css } from 'styled-components';
 
 import { type Theme } from '@utils/theme';
-import { gray200, gray50, gray700, gray900, primaryColor, white } from '@utils/selectors';
+import { fontWeightSemiBold, gray200, gray50, gray500, gray700, gray900, primaryColor, white } from '@utils/selectors';
 import { getStyledPagination } from '@styles/Pagination/StyledPagination';
 
 /** The table's own antd class prefix, so app rules written for the old Table (`.ant-table…`) can't restyle it. */
@@ -134,6 +134,26 @@ const StyledTableV2 = styled.div<StyledTableV2Props>`
         &:focus-visible {
             outline: 2px solid ${(props) => primaryColor(props.theme)};
             outline-offset: -2px;
+        }
+    }
+
+    /* While the app loads, antd's Spin dims the table to 0.5; the toolbar and footer dim with it. */
+    [aria-busy='true'] > .table-toolbar,
+    [aria-busy='true'] > .table-footer {
+        opacity: 0.5;
+    }
+
+    /* The row above the table: the filter bar on the left, the View button (columnView) on the right. */
+    .table-toolbar {
+        display: flex;
+        align-items: flex-start;
+        .table-filter-bar {
+            flex: 1;
+            min-width: 0;
+        }
+        .table-column-view-button {
+            flex: none;
+            margin: 8px 12px 8px auto;
         }
     }
 
@@ -283,4 +303,88 @@ const StyledTablePopups = styled.div`
     }
 `;
 
-export { StyledTableV2, StyledSearchDropdown, StyledTablePopups };
+/** The View panel (Figma 7525:107472): 340px, header, 32px rows, Reset default footer. Styled on itself, so it looks
+ * the same wherever the app places the View button. */
+const StyledColumnView = styled.div`
+    width: 340px;
+    .table-column-view-header {
+        padding: 8px 16px;
+        border-bottom: 1px solid ${(props) => gray200(props.theme)};
+    }
+    .table-column-view-title {
+        color: ${(props) => gray900(props.theme)};
+        font-size: 14px;
+        line-height: 22px;
+        font-weight: ${(props) => fontWeightSemiBold(props.theme)};
+    }
+    .table-column-view-meta {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        color: ${(props) => gray500(props.theme)};
+        font-size: 12px;
+        line-height: 16px;
+    }
+    .table-column-view-list {
+        margin: 0;
+        padding: 4px;
+        list-style: none;
+        max-height: 328px; /* 10 rows, then it scrolls */
+        overflow-y: auto;
+    }
+    .table-column-view-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        height: 32px;
+        padding: 0 12px;
+        border-radius: 4px;
+        &:hover {
+            background: ${(props) => gray50(props.theme)};
+        }
+        &[data-dragging] {
+            opacity: 0.5;
+        }
+        &[data-drop='before'] {
+            box-shadow: inset 0 2px 0 ${(props) => primaryColor(props.theme)};
+        }
+        &[data-drop='after'] {
+            box-shadow: inset 0 -2px 0 ${(props) => primaryColor(props.theme)};
+        }
+        .ant-checkbox-wrapper {
+            flex: 1;
+            min-width: 0;
+            color: ${(props) => gray700(props.theme)};
+            font-size: 14px;
+            line-height: 22px;
+        }
+        /* A long title ends in an ellipsis instead of pushing the handle out. */
+        .ant-checkbox-wrapper > span:last-child {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
+    .table-column-view-handle {
+        ${(props) => iconButton(props.theme)};
+        flex: none;
+        cursor: grab;
+    }
+    .table-column-view-footer {
+        display: flex;
+        align-items: center;
+        height: 40px;
+        padding: 0 16px;
+        border-top: 1px solid ${(props) => gray200(props.theme)};
+    }
+    .table-column-view-reset {
+        ${(props) => iconButton(props.theme)};
+        gap: 4px;
+        height: 24px;
+        color: ${(props) => primaryColor(props.theme)};
+        font-size: 12px;
+        line-height: 16px;
+    }
+`;
+
+export { StyledTableV2, StyledSearchDropdown, StyledTablePopups, StyledColumnView };

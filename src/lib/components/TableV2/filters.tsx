@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { TableProps as AntDTableProps } from 'antd';
 import type { FilterValue, SorterResult, SortOrder } from 'antd/es/table/interface';
 import type { AnyObject } from 'antd/lib/_util/type';
@@ -33,60 +33,83 @@ const keptRows = <T,>(rows: readonly T[], leaves: { column: LeafColumn<T>; key: 
     );
 
 type Sorter<T> = SorterResult<T> | SorterResult<T>[];
-
-// antd's sorter shape: one object, an array when several columns sort, or {} when none does.
-const sorterOf = <T,>(sorted: { column: LeafColumn<T>; order: SortOrder }[]): Sorter<T> => {
-    const infos = sorted.map(({ column, order }) => ({ column, columnKey: column.key, field: column.dataIndex, order }));
-    return infos.length > 1 ? infos : infos[0] ?? {};
-};
+type SortOrders = Record<string, SortOrder>;
 
 type UseColumnFiltersArgs<T> = { columns?: TableV2Column<T>[]; dataSource: readonly T[]; onChange?: AntDTableProps<T>['onChange'] };
 
 /**
- * Tracks every filterable column's values, so a chip can clear one. The app's `filteredValue` wins; columns it
- * leaves uncontrolled are kept here, starting from `defaultFilteredValue`.
+ * Tracks every filterable column's values, so a chip can clear one, and every sortable column's order, so hiding a
+ * column can clear its sort. The app's `filteredValue` and `sortOrder` win; columns it leaves uncontrolled are kept
+ * here, from `defaultFilteredValue` and `defaultSortOrder` until the user changes them, so a column that arrives late
+ * still gets its default.
  */
 export const useColumnFilters = <T extends AnyObject>({ columns, dataSource, onChange }: UseColumnFiltersArgs<T>) => {
-    const leaves = getLeafColumns(columns).filter(({ column }) => isFilterable(column));
-    const [own, setOwn] = useState<Filters>(() => Object.fromEntries(leaves.map(({ column, key }) => [key, column.defaultFilteredValue ?? null])));
-    const lastSorter = useRef<Sorter<T>>();
+    const all = getLeafColumns(columns);
+    const leaves = all.filter(({ column }) => isFilterable(column));
+    const sortable = all.filter(({ column }) => column.sorter);
+    const [own, setOwn] = useState<Filters>({});
+    const [ownSort, setOwnSort] = useState<SortOrders>({});
 
-    // The sort in force when a chip is removed: the app's controlled sortOrder, else the last sort antd reported,
-    // else defaultSortOrder. Apps that rebuild a server query from `sorter` would otherwise lose their sort.
-    const currentSorter = (): Sorter<T> => {
-        const all = getLeafColumns(columns).map(({ column }) => column);
-        const sortedBy = (orderOf: (column: LeafColumn<T>) => SortOrder | undefined) =>
-            sorterOf(
-                all.flatMap((column) => {
-                    const order = orderOf(column);
-                    return order ? [{ column, order }] : [];
-                })
-            );
-        if (all.some((column) => column.sortOrder !== undefined)) return sortedBy((column) => column.sortOrder);
-        return lastSorter.current ?? sortedBy((column) => column.defaultSortOrder);
+    const valueFor = (column: LeafColumn<T>, key: string): FilterValue | null => {
+        if (column.filteredValue !== undefined) return column.filteredValue;
+        return key in own ? own[key] : column.defaultFilteredValue ?? null;
+    };
+    const sortOrderFor = (column: LeafColumn<T>, key: string): SortOrder => {
+        if (column.sortOrder !== undefined) return column.sortOrder;
+        return key in ownSort ? ownSort[key] : column.defaultSortOrder ?? null;
     };
 
-    const valueFor = (column: LeafColumn<T>, key: string): FilterValue | null => (column.filteredValue !== undefined ? column.filteredValue : own[key] ?? null);
+    // antd's sorter shape: one object, an array when several columns sort, or {} when none does. Apps that rebuild a
+    // server query from `sorter` would otherwise lose their sort when a chip is removed.
+    const sorterWithout = (cleared: string[]): Sorter<T> => {
+        const infos = sortable.flatMap(({ column, key }) => {
+            const order = cleared.includes(key) ? null : sortOrderFor(column, key);
+            return order ? [{ column, columnKey: column.key, field: column.dataIndex, order }] : [];
+        });
+        return infos.length > 1 ? infos : infos[0] ?? {};
+    };
 
     const chips: FilterChip[] = leaves.flatMap(({ column, key }) => {
         const values = valueFor(column, key);
         return values?.length ? [{ key, text: chipText(column, values) }] : [];
     });
 
+    // Every update merges: antd only reports the columns it's given, and a hidden column's cleared value must stay
+    // cleared (not fall back to its default) when it's shown again.
     const handleChange: NonNullable<AntDTableProps<T>['onChange']> = (pagination, filters, sorter, extra) => {
-        setOwn(filters);
-        lastSorter.current = sorter;
+        setOwn((prev) => ({ ...prev, ...filters }));
+        // antd reports a sorted column as the copy of the app's it was given, so the app's sorter, dataIndex and key find it.
+        const sorted = ([] as SorterResult<T>[]).concat(sorter).filter(({ order }) => order);
+        const orderOf = ({ sorter: by, dataIndex, key }: LeafColumn<T>) =>
+            sorted.find(({ column }) => column?.sorter === by && column?.dataIndex === dataIndex && column?.key === key)?.order ?? null;
+        setOwnSort((prev) => ({ ...prev, ...Object.fromEntries(sortable.map(({ column, key }) => [key, orderOf(column)])) }));
         onChange?.(pagination, filters, sorter, extra);
     };
 
-    const remove = (key: string) => {
-        const next: Filters = Object.fromEntries(leaves.map(({ column, key: leafKey }) => [leafKey, leafKey === key ? null : valueFor(column, leafKey)]));
-        setOwn(next);
-        onChange?.({}, next, currentSorter(), { action: 'filter', currentDataSource: keptRows(dataSource, leaves, next) });
+    /** Clears these filters and sorts, with one onChange for all of them. */
+    const clear = (filterKeys: string[], sortKeys: string[] = []) => {
+        const next: Filters = Object.fromEntries(leaves.map(({ column, key }) => [key, filterKeys.includes(key) ? null : valueFor(column, key)]));
+        setOwn((prev) => ({ ...prev, ...next }));
+        setOwnSort((prev) => ({ ...prev, ...Object.fromEntries(sortKeys.map((key) => [key, null])) }));
+        onChange?.({}, next, sorterWithout(sortKeys), { action: filterKeys.length > 0 ? 'filter' : 'sort', currentDataSource: keptRows(dataSource, leaves, next) });
     };
 
-    return { valueFor, chips, handleChange, remove };
+    return {
+        valueFor,
+        sortOrderFor,
+        chips,
+        handleChange,
+        remove: (key: string) => clear([key]),
+        /** A column the user hides takes its filters and sort with it, so no rows stay filtered or sorted by it. */
+        hide: (keys: string[]) => {
+            const filtered = keys.filter((key) => chips.some((chip) => chip.key === key));
+            const sorted = sortable.filter(({ column, key }) => keys.includes(key) && sortOrderFor(column, key)).map(({ key }) => key);
+            if (filtered.length > 0 || sorted.length > 0) clear(filtered, sorted);
+        },
+    };
 };
+
+export type ColumnFilters<T extends AnyObject> = ReturnType<typeof useColumnFilters<T>>;
 
 type FilterBarProps = { summary?: ReactNode; chips: FilterChip[]; removeAriaLabel: (chipText: string) => string; onRemove: (key: string) => void };
 

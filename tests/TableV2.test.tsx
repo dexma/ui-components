@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { ConfigProvider as AntdConfigProvider } from 'antd';
 import type { ColumnType } from 'antd/es/table';
 
-import { TableV2, Result, ResultVariants, buildTableV2WithDataId, type TableV2Column } from '@components';
+import { TableV2, Result, ResultVariants, buildTableV2WithDataId, ColumnViewButton, useColumnView, type TableV2Column } from '@components';
 import { ellipsisScrollX, getLeafColumns } from '@components/TableV2/columns';
 import { tablePrefixCls as p } from '@styles/TableV2/StyledTableV2';
 
@@ -394,6 +394,41 @@ describe('<TableV2>', () => {
             expect(onChange).toHaveBeenCalledWith({}, { city: null }, expect.objectContaining({ columnKey: 'name', field: 'name', order: 'descend' }), expect.objectContaining({ action: 'filter' }));
         });
 
+        it('keeps filters and sort through the error view', () => {
+            const sortable: TableV2Column<Person>[] = [{ title: 'Name', dataIndex: 'name', key: 'name', sorter: (a, b) => a.name.localeCompare(b.name) }, withCity()[1]];
+            const props = { dataSource: people, columns: sortable, isPaginated: false };
+            const { rerender } = render(<TableV2 {...props} />);
+            fireEvent.click(screen.getByRole('columnheader', { name: /Name/ }));
+            fireEvent.click(screen.getByRole('button', { name: 'Filter menu' }));
+            fireEvent.click(screen.getByText('London town'));
+            fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+            rerender(<TableV2 {...props} showError errorContent='Oops' />);
+            rerender(<TableV2 {...props} />);
+            expect(screen.getByRole('columnheader', { name: /Name/ }).getAttribute('aria-sort')).toBe('ascending');
+            expect(bar().getByText('City: London town')).toBeTruthy();
+        });
+
+        it('keeps the sort arrow and filter chip through a load without the app passing them back', () => {
+            const sortable: TableV2Column<Person>[] = [{ title: 'Name', dataIndex: 'name', key: 'name', sorter: (a, b) => a.name.localeCompare(b.name) }, withCity()[1]];
+            const props = { dataSource: people, columns: sortable, isPaginated: false };
+            const { rerender } = render(<TableV2 {...props} />);
+            fireEvent.click(screen.getByRole('columnheader', { name: /Name/ }));
+            fireEvent.click(screen.getByRole('button', { name: 'Filter menu' }));
+            fireEvent.click(screen.getByText('London town'));
+            fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+            rerender(<TableV2 {...props} isLoading />);
+            rerender(<TableV2 {...props} />);
+            expect(screen.getByRole('columnheader', { name: /Name/ }).getAttribute('aria-sort')).toBe('ascending');
+            expect(bar().getByText('City: London town')).toBeTruthy();
+        });
+
+        it('applies a default filter to a column that arrives after the first render', () => {
+            const { rerender } = render(<TableV2 dataSource={people} columns={withCity().slice(0, 1)} isPaginated={false} />);
+            rerender(<TableV2 dataSource={people} columns={withCity({ defaultFilteredValue: ['London'] })} isPaginated={false} />);
+            expect(bar().getByText('City: London town')).toBeTruthy();
+            expect(screen.queryByText('Bob')).toBeNull();
+        });
+
         it('turns a confirmed search into a chip', () => {
             render(<TableV2 dataSource={people} columns={[{ title: 'Name', dataIndex: 'name', search: { placeholder: 'Search name' } }]} isPaginated={false} />);
             fireEvent.click(screen.getByRole('button', { name: 'Filter menu' }));
@@ -529,6 +564,25 @@ describe('<TableV2>', () => {
             rerender(<TableV2 dataSource={tree} columns={[categoryColumn]} expandable={expandable} isPaginated={false} />);
             expect(screen.getByText('HVAC')).toBeTruthy();
         });
+
+        const nextPage: Category[] = [{ key: '2', name: 'Gas', children: [{ key: '2-1', name: 'Boilers' }] }];
+
+        it('opens the rows of a later load when defaultExpandAllRows is set', () => {
+            const props = { columns: [categoryColumn], expandable: { defaultExpandAllRows: true }, isPaginated: false };
+            const { rerender } = render(<TableV2 {...props} dataSource={tree} />);
+            rerender(<TableV2 {...props} dataSource={tree} isLoading />);
+            rerender(<TableV2 {...props} dataSource={nextPage} />);
+            expect(screen.getByText('Boilers')).toBeTruthy();
+        });
+
+        it('keeps a row the user closed closed when it comes back in a later load', () => {
+            const props = { columns: [categoryColumn], expandable: { defaultExpandAllRows: true }, isPaginated: false };
+            const { rerender } = render(<TableV2 {...props} dataSource={tree} />);
+            fireEvent.click(within(rowByKey('1')).getByRole('button', { name: 'Collapse row' }));
+            rerender(<TableV2 {...props} dataSource={tree} isLoading />);
+            rerender(<TableV2 {...props} dataSource={tree.map((row) => ({ ...row }))} />);
+            expect(screen.queryByText('Consumption')).toBeNull();
+        });
     });
 
     describe('state, keyboard and popups', () => {
@@ -550,6 +604,84 @@ describe('<TableV2>', () => {
             fireEvent.mouseDown(container.querySelector('.ant-select-selector')!);
             fireEvent.click(screen.getByTitle('25 / page'));
             expect(container.querySelectorAll('.ant-pagination-item')).toHaveLength(2);
+        });
+
+        it('stays on screen, dimmed and locked, while a later load runs', async () => {
+            const { rerender } = render(<TableV2 {...pager} />);
+            rerender(<TableV2 {...pager} isLoading />);
+            expect(screen.queryByTestId('table-loading')).toBeNull();
+            expect(screen.getAllByRole('columnheader').length).toBeGreaterThan(0);
+            const card = screen.getByTestId('table').querySelector('.table-card')!;
+            expect(card.hasAttribute('inert')).toBe(true);
+            expect(card.getAttribute('aria-busy')).toBe('true');
+            // antd's Spin turns on through a debounced timer.
+            await waitFor(() => expect(document.querySelector('.ant-spin-spinning')).toBeTruthy());
+        });
+
+        it('unlocks when the load finishes', () => {
+            const { rerender } = render(<TableV2 {...pager} />);
+            rerender(<TableV2 {...pager} isLoading />);
+            rerender(<TableV2 {...pager} />);
+            const card = screen.getByTestId('table').querySelector('.table-card')!;
+            expect(card.hasAttribute('inert')).toBe(false);
+            expect(card.hasAttribute('aria-busy')).toBe(false);
+        });
+
+        it('keeps the last rows while the app clears dataSource during a load', () => {
+            const { rerender } = render(<TableV2 {...pager} />);
+            rerender(<TableV2 {...pager} dataSource={undefined} isLoading />);
+            expect(screen.getByText(dataSource[0].name)).toBeTruthy();
+            rerender(<TableV2 {...pager} dataSource={[]} isLoading />);
+            expect(screen.getByText(dataSource[0].name)).toBeTruthy();
+        });
+
+        it('shows the skeleton when a later load comes without columns', () => {
+            const { rerender } = render(<TableV2 {...pager} />);
+            rerender(<TableV2 {...pager} columns={undefined} isLoading />);
+            expect(screen.getByTestId('table-loading')).toBeTruthy();
+        });
+
+        it('shows the skeleton, not the old rows, when a load brings other columns', () => {
+            type Reading = { key: string; meter: { name: string } };
+            const readingColumns: TableV2Column<Reading>[] = [{ title: 'Meter', key: 'meter', render: (_, row) => row.meter.name }];
+            const { rerender } = render(<TableV2 {...pager} />);
+            rerender(<TableV2 columns={readingColumns} dataSource={undefined} totalRegisters={50} isLoading />);
+            expect(screen.getByTestId('table-loading')).toBeTruthy();
+        });
+
+        it('shows the skeleton for a first load that starts after an empty render', () => {
+            const { rerender } = render(<TableV2 {...pager} dataSource={[]} />);
+            rerender(<TableV2 {...pager} dataSource={[]} isLoading />);
+            expect(screen.getByTestId('table-loading')).toBeTruthy();
+        });
+
+        it('stays on screen through a load after a first load that found no rows', () => {
+            const { rerender } = render(<TableV2 {...pager} dataSource={undefined} isLoading />);
+            rerender(<TableV2 {...pager} dataSource={[]} />);
+            rerender(<TableV2 {...pager} dataSource={[]} isLoading />);
+            expect(screen.queryByTestId('table-loading')).toBeNull();
+        });
+
+        it('keeps the page count while the app clears totalRegisters during a load', () => {
+            const { rerender } = render(<TableV2 {...pager} />);
+            rerender(<TableV2 {...pager} dataSource={undefined} totalRegisters={undefined} isLoading />);
+            expect(screen.getByTitle('5')).toBeTruthy();
+        });
+
+        it("keeps the app's own antd loading prop", async () => {
+            render(<TableV2 {...pager} loading />);
+            // antd's Spin turns on through a debounced timer.
+            await waitFor(() => expect(document.querySelector('.ant-spin-spinning')).toBeTruthy());
+        });
+
+        it('puts the focus back where the user was when a load ends', () => {
+            const { rerender } = render(<TableV2 {...pager} />);
+            const header = screen.getByRole('columnheader', { name: /Name/ });
+            header.focus();
+            rerender(<TableV2 {...pager} isLoading />);
+            header.blur(); // a browser drops the focus to <body> as `inert` lands; jsdom has no `inert`
+            rerender(<TableV2 {...pager} />);
+            expect(document.activeElement).toBe(header);
         });
 
         it('shows the footer total from showTotal', () => {
@@ -648,6 +780,37 @@ describe('<TableV2>', () => {
         it('lets the aria-label props override the lang labels', () => {
             render(<TableV2 lang='es' collapseAllAriaLabel='Close everything' dataSource={tree} columns={[categoryColumn]} isPaginated={false} />);
             expect(screen.getByRole('button', { name: 'Close everything' })).toBeTruthy();
+        });
+
+        it('lets locale override the lang texts of the search dropdown, the View button and its panel', async () => {
+            const locale = { filterConfirm: 'Buscar', view: 'Vista app', displayed: (shown: number, total: number) => `${shown} de ${total}`, dragToReorder: 'Arrastrar', resetDefault: 'Restablecer' };
+            render(
+                <TableV2
+                    lang='es'
+                    locale={locale}
+                    dataSource={dataSource}
+                    columns={[{ title: 'Name', dataIndex: 'name', key: 'name', search: { placeholder: 'Search' } }]}
+                    isPaginated={false}
+                    columnView={{ title: 'Users' }}
+                />
+            );
+            fireEvent.click(screen.getByRole('button', { name: 'Vista app' }));
+            const panel = within(await screen.findByRole('dialog', { name: 'Users' }));
+            expect(panel.getByText('1 de 1')).toBeTruthy();
+            expect(panel.getByText('Arrastrar')).toBeTruthy();
+            expect(panel.getByRole('button', { name: 'Restablecer' })).toBeTruthy();
+            fireEvent.click(document.querySelector(`.${p}-filter-trigger`)!);
+            expect(await screen.findByRole('button', { name: 'Buscar' })).toBeTruthy();
+        });
+
+        it("keeps antd's empty picture under a text emptyText", () => {
+            render(<TableV2 locale={{ emptyText: 'Nothing here' }} dataSource={[]} columns={columns} isPaginated={false} />);
+            expect(screen.getByText('Nothing here').closest('.ant-empty')?.querySelector('svg')).toBeTruthy();
+        });
+
+        it('lets paginationLocale override the footer texts', () => {
+            render(<TableV2 lang='es' paginationLocale={{ items_per_page: '/ página app' }} dataSource={dataSource} columns={columns} totalRegisters={100} showSizeChanger />);
+            expect(screen.getByTitle('10 / página app')).toBeTruthy();
         });
 
         it('names the row arrows by their action, without a separate expanded state', () => {
@@ -769,6 +932,381 @@ describe('<TableV2>', () => {
             expect(warn.mock.calls[0][0]).toContain('Name');
             expect(warn.mock.calls[0][0]).not.toContain('Age');
             warn.mockRestore();
+        });
+    });
+
+    describe('column view', () => {
+        const openView = async () => {
+            fireEvent.click(screen.getByRole('button', { name: 'View' }));
+            return within(await screen.findByRole('dialog', { name: 'Users' }));
+        };
+        const headers = () => screen.getAllByRole('columnheader').map((th) => th.textContent);
+
+        it('shows the View button only when columnView is set', () => {
+            const { rerender } = render(<TableV2 dataSource={dataSource} columns={columns} isPaginated={false} />);
+            expect(screen.queryByRole('button', { name: 'View' })).toBeNull();
+            rerender(<TableV2 dataSource={dataSource} columns={columns} isPaginated={false} columnView={{ title: 'Users' }} />);
+            expect(screen.getByRole('button', { name: 'View' })).toBeTruthy();
+        });
+
+        it('lists the columns in table order, all ticked, with the count', async () => {
+            render(<TableV2 dataSource={dataSource} columns={columns} isPaginated={false} columnView={{ title: 'Users' }} />);
+            const panel = await openView();
+            expect(panel.getAllByRole('checkbox').map((box) => box.closest('label')?.textContent)).toEqual(['Name', 'Age', 'Address']);
+            panel.getAllByRole('checkbox').forEach((box) => expect((box as HTMLInputElement).checked).toBe(true));
+            expect(panel.getByText('3/3 displayed')).toBeTruthy();
+            expect(panel.getByText('Drag to reorder')).toBeTruthy();
+        });
+
+        it('hides a column when unticked and shows it again when ticked', async () => {
+            render(<TableV2 dataSource={dataSource} columns={columns} isPaginated={false} columnView={{ title: 'Users' }} />);
+            const panel = await openView();
+            fireEvent.click(panel.getByRole('checkbox', { name: 'Age' }));
+            expect(headers()).toEqual(['Name', 'Address']);
+            expect(panel.getByText('2/3 displayed')).toBeTruthy();
+            fireEvent.click(panel.getByRole('checkbox', { name: 'Age' }));
+            expect(headers()).toEqual(['Name', 'Age', 'Address']);
+        });
+
+        it('disables the checkbox of the last visible column', async () => {
+            render(<TableV2 dataSource={dataSource} columns={columns} isPaginated={false} columnView={{ title: 'Users' }} />);
+            const panel = await openView();
+            fireEvent.click(panel.getByRole('checkbox', { name: 'Name' }));
+            fireEvent.click(panel.getByRole('checkbox', { name: 'Age' }));
+            expect((panel.getByRole('checkbox', { name: 'Address' }) as HTMLInputElement).disabled).toBe(true);
+        });
+
+        it('restores order and visibility with Reset default', async () => {
+            render(<TableV2 dataSource={dataSource} columns={columns} isPaginated={false} columnView={{ title: 'Users' }} />);
+            const panel = await openView();
+            fireEvent.click(panel.getByRole('checkbox', { name: 'Age' }));
+            fireEvent.click(panel.getByRole('button', { name: 'Reset default' }));
+            expect(headers()).toEqual(['Name', 'Age', 'Address']);
+        });
+
+        it('keeps the choice while the table reloads', async () => {
+            const view = { title: 'Users' };
+            const { rerender } = render(<TableV2 dataSource={dataSource} columns={columns} isPaginated={false} columnView={view} />);
+            fireEvent.click((await openView()).getByRole('checkbox', { name: 'Age' }));
+            rerender(<TableV2 dataSource={dataSource} columns={columns} isPaginated={false} columnView={view} isLoading />);
+            rerender(<TableV2 dataSource={dataSource} columns={columns} isPaginated={false} columnView={view} />);
+            expect(headers()).toEqual(['Name', 'Address']);
+        });
+
+        it('keeps the choice when the app passes a new columns array', async () => {
+            const { rerender } = render(<TableV2 dataSource={dataSource} columns={[...columns]} isPaginated={false} columnView={{ title: 'Users' }} />);
+            fireEvent.click((await openView()).getByRole('checkbox', { name: 'Age' }));
+            rerender(<TableV2 dataSource={dataSource} columns={[...columns]} isPaginated={false} columnView={{ title: 'Users' }} />);
+            expect(headers()).toEqual(['Name', 'Address']);
+        });
+
+        it('forgets columns the app removes, and adds new ones at the end, shown', async () => {
+            const { rerender } = render(<TableV2 dataSource={dataSource} columns={columns} isPaginated={false} columnView={{ title: 'Users' }} />);
+            const panel = await openView();
+            fireEvent.click(panel.getByRole('checkbox', { name: 'Age' }));
+            const email = { title: 'Email', dataIndex: 'email', key: 'email' };
+            rerender(<TableV2 dataSource={dataSource} columns={[columns[0], columns[2], email]} isPaginated={false} columnView={{ title: 'Users' }} />);
+            expect(headers()).toEqual(['Name', 'Address', 'Email']);
+            expect(panel.getByText('3/3 displayed')).toBeTruthy();
+        });
+
+        it('lists a group column once and hides it as a whole', async () => {
+            const grouped = [columns[0], { title: 'Details', key: 'details', children: [columns[1], columns[2]] }];
+            render(<TableV2 dataSource={dataSource} columns={grouped} isPaginated={false} columnView={{ title: 'Users' }} />);
+            const panel = await openView();
+            expect(panel.getAllByRole('checkbox')).toHaveLength(2);
+            fireEvent.click(panel.getByRole('checkbox', { name: 'Details' }));
+            expect(headers()).toEqual(['Name']);
+        });
+
+        describe('and filters', () => {
+            type Person = { key: string; name: string; city: string; age: number };
+            const people: Person[] = [
+                { key: '1', name: 'Ann', city: 'London', age: 32 },
+                { key: '2', name: 'Bob', city: 'Madrid', age: 41 },
+            ];
+            const withCity = (extra: Partial<ColumnType<Person>> = {}): TableV2Column<Person>[] => [
+                { title: 'Name', dataIndex: 'name' },
+                {
+                    title: 'City',
+                    dataIndex: 'city',
+                    key: 'city',
+                    filters: [
+                        { text: 'London town', value: 'London' },
+                        { text: 'Madrid', value: 'Madrid' },
+                    ],
+                    onFilter: (value, row) => row.city === value,
+                    ...extra,
+                },
+            ];
+
+            it('clears the filter of a column it hides, and tells the app once', async () => {
+                const onChange = vi.fn();
+                render(<TableV2 dataSource={people} columns={withCity({ defaultFilteredValue: ['London'] })} onChange={onChange} isPaginated={false} columnView={{ title: 'Users' }} />);
+                expect(screen.queryByText('Bob')).toBeNull();
+                fireEvent.click((await openView()).getByRole('checkbox', { name: 'City' }));
+                expect(screen.getByText('Bob')).toBeTruthy();
+                expect(screen.queryByTestId('table-filter-bar')).toBeNull();
+                expect(onChange).toHaveBeenCalledTimes(1);
+                expect(onChange).toHaveBeenCalledWith({}, { city: null }, {}, { action: 'filter', currentDataSource: people });
+            });
+
+            it('keeps a hidden column cleared when shown again after another change', async () => {
+                const sortable: TableV2Column<Person>[] = [{ title: 'Name', dataIndex: 'name', key: 'name', sorter: (a, b) => a.name.localeCompare(b.name) }, withCity({ defaultFilteredValue: ['London'] })[1]];
+                render(<TableV2 dataSource={people} columns={sortable} isPaginated={false} columnView={{ title: 'Users' }} />);
+                fireEvent.click((await openView()).getByRole('checkbox', { name: 'City' }));
+                fireEvent.click(screen.getByRole('columnheader', { name: /Name/ })); // closes the panel: a click outside it
+                fireEvent.click((await openView()).getByRole('checkbox', { name: 'City' }));
+                expect(screen.queryByTestId('table-filter-bar')).toBeNull();
+                expect(screen.getByText('Bob')).toBeTruthy();
+            });
+
+            it('clears a hidden filter from an app-placed View button while the table shows its error', async () => {
+                const onChange = vi.fn();
+                const cityColumns = withCity({ defaultFilteredValue: ['London'] });
+                const Page = () => {
+                    const view = useColumnView(cityColumns);
+                    return (
+                        <>
+                            <ColumnViewButton view={view} title='Users' />
+                            <TableV2 dataSource={people} columns={cityColumns} onChange={onChange} isPaginated={false} columnView={view} showError errorContent='Oops' />
+                        </>
+                    );
+                };
+                render(<Page />);
+                fireEvent.click((await openView()).getByRole('checkbox', { name: 'City' }));
+                expect(onChange).toHaveBeenCalledWith({}, { city: null }, {}, expect.objectContaining({ action: 'filter' }));
+            });
+
+            it('clears the sort of a column it hides, which stays cleared when shown again', async () => {
+                const onChange = vi.fn();
+                const byAge: TableV2Column<Person>[] = [
+                    { title: 'Name', dataIndex: 'name', key: 'name' },
+                    { title: 'Age', dataIndex: 'age', key: 'age', sorter: (a, b) => a.age - b.age, defaultSortOrder: 'descend' },
+                ];
+                const names = () => screen.getAllByText(/^(Ann|Bob)$/).map((cell) => cell.textContent);
+                render(<TableV2 dataSource={people} columns={byAge} onChange={onChange} isPaginated={false} columnView={{ title: 'Users' }} />);
+                expect(names()).toEqual(['Bob', 'Ann']);
+                const panel = await openView();
+                fireEvent.click(panel.getByRole('checkbox', { name: 'Age' }));
+                expect(names()).toEqual(['Ann', 'Bob']);
+                expect(onChange).toHaveBeenCalledTimes(1);
+                expect(onChange).toHaveBeenCalledWith({}, {}, {}, { action: 'sort', currentDataSource: people });
+                fireEvent.click(panel.getByRole('checkbox', { name: 'Age' }));
+                expect(names()).toEqual(['Ann', 'Bob']);
+                // Clicking the header still sorts: ascending, then descending.
+                fireEvent.click(screen.getByRole('columnheader', { name: /Age/ }));
+                fireEvent.click(screen.getByRole('columnheader', { name: /Age/ }));
+                expect(names()).toEqual(['Bob', 'Ann']);
+                expect(onChange).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ columnKey: 'age', order: 'descend' }), expect.objectContaining({ action: 'sort' }));
+            });
+
+            it('clears the filter of a column keyed only by its position', async () => {
+                const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+                const onChange = vi.fn();
+                const byPosition = withCity({ key: undefined, dataIndex: undefined, render: (_, row) => row.city, defaultFilteredValue: ['London'] });
+                render(<TableV2 dataSource={people} columns={byPosition} onChange={onChange} isPaginated={false} columnView={{ title: 'Users' }} />);
+                const panel = await openView();
+                fireEvent.click(panel.getByRole('checkbox', { name: 'City' }));
+                fireEvent.click(panel.getByRole('checkbox', { name: 'City' }));
+                expect(screen.getByText('Bob')).toBeTruthy();
+                expect(onChange).toHaveBeenCalledWith({}, { 1: null }, {}, { action: 'filter', currentDataSource: people });
+                warn.mockRestore();
+            });
+
+            it('shows a hidden column again unfiltered', async () => {
+                render(<TableV2 dataSource={people} columns={withCity({ defaultFilteredValue: ['London'] })} isPaginated={false} columnView={{ title: 'Users' }} />);
+                const panel = await openView();
+                fireEvent.click(panel.getByRole('checkbox', { name: 'City' }));
+                fireEvent.click(panel.getByRole('checkbox', { name: 'City' }));
+                expect(screen.getByText('Bob')).toBeTruthy();
+                expect(screen.queryByTestId('table-filter-bar')).toBeNull();
+            });
+
+            it('works from a View button the app places outside the table', async () => {
+                const onChange = vi.fn();
+                const cityColumns = withCity({ defaultFilteredValue: ['London'] });
+                const Page = () => {
+                    const view = useColumnView(cityColumns);
+                    return (
+                        <>
+                            <ColumnViewButton view={view} title='Users' />
+                            <TableV2 dataSource={people} columns={cityColumns} onChange={onChange} isPaginated={false} columnView={view} />
+                        </>
+                    );
+                };
+                render(<Page />);
+                // One View button, the app's: the table adds none of its own.
+                expect(screen.getByTestId('table').contains(screen.getByRole('button', { name: 'View' }))).toBe(false);
+                fireEvent.click((await openView()).getByRole('checkbox', { name: 'City' }));
+                expect(headers()).toEqual(['Name']);
+                expect(screen.getByText('Bob')).toBeTruthy();
+                expect(onChange).toHaveBeenCalledTimes(1);
+            });
+
+            it('does not call onChange when the hidden column has no filter', async () => {
+                const onChange = vi.fn();
+                render(<TableV2 dataSource={people} columns={withCity()} onChange={onChange} isPaginated={false} columnView={{ title: 'Users' }} />);
+                fireEvent.click((await openView()).getByRole('checkbox', { name: 'City' }));
+                expect(onChange).not.toHaveBeenCalled();
+            });
+        });
+
+        describe('reordering', () => {
+            type Panel = ReturnType<typeof within>;
+            const row = (panel: Panel, name: string) => panel.getByRole('checkbox', { name }).closest('li') as HTMLElement;
+            const handle = (panel: Panel, name: string) => panel.getByRole('button', { name: `${name}, Drag to reorder` });
+            // jsdom has no DragEvent, and fireEvent.drop drops clientY: a MouseEvent of the same type keeps it.
+            const dragAt = (type: 'dragover' | 'drop', target: HTMLElement, clientY: number) => fireEvent(target, new MouseEvent(type, { bubbles: true, cancelable: true, clientY }));
+
+            it('moves a column with the arrow keys and keeps focus on its handle', async () => {
+                render(<TableV2 dataSource={dataSource} columns={columns} isPaginated={false} columnView={{ title: 'Users' }} />);
+                const panel = await openView();
+                handle(panel, 'Name').focus();
+                fireEvent.keyDown(handle(panel, 'Name'), { key: 'ArrowDown' });
+                expect(headers()).toEqual(['Age', 'Name', 'Address']);
+                await waitFor(() => expect(document.activeElement).toBe(handle(panel, 'Name')));
+                fireEvent.keyDown(handle(panel, 'Name'), { key: 'ArrowUp' });
+                expect(headers()).toEqual(['Name', 'Age', 'Address']);
+            });
+
+            it('does not move past either end, and keeps the arrow keys from scrolling', async () => {
+                render(<TableV2 dataSource={dataSource} columns={columns} isPaginated={false} columnView={{ title: 'Users' }} />);
+                const panel = await openView();
+                expect(fireEvent.keyDown(handle(panel, 'Name'), { key: 'ArrowUp' })).toBe(false); // false: default prevented
+                fireEvent.keyDown(handle(panel, 'Address'), { key: 'ArrowDown' });
+                expect(headers()).toEqual(['Name', 'Age', 'Address']);
+            });
+
+            it('moves a column by dragging its handle onto another row', async () => {
+                render(<TableV2 dataSource={dataSource} columns={columns} isPaginated={false} columnView={{ title: 'Users' }} />);
+                const panel = await openView();
+                fireEvent.dragStart(handle(panel, 'Name'));
+                dragAt('dragover', row(panel, 'Address'), 1); // jsdom rects are 0 high: below the middle = after
+                dragAt('drop', row(panel, 'Address'), 1);
+                expect(headers()).toEqual(['Age', 'Address', 'Name']);
+            });
+
+            it('leaves the order alone when a row is dropped on itself', async () => {
+                render(<TableV2 dataSource={dataSource} columns={columns} isPaginated={false} columnView={{ title: 'Users' }} />);
+                const panel = await openView();
+                fireEvent.dragStart(handle(panel, 'Age'));
+                dragAt('drop', row(panel, 'Age'), 1);
+                fireEvent.dragEnd(handle(panel, 'Age'));
+                expect(headers()).toEqual(['Name', 'Age', 'Address']);
+            });
+
+            it('indents the new first column of a tree when the first is hidden', async () => {
+                const tree = [{ key: '1', name: 'Parent', age: 1, address: 'A', children: [{ key: '1-1', name: 'Child', age: 2, address: 'B' }] }];
+                render(<TableV2 dataSource={tree} columns={columns} isPaginated={false} expandable={{ defaultExpandAllRows: true }} columnView={{ title: 'Users' }} />);
+                fireEvent.click((await openView()).getByRole('checkbox', { name: 'Name' }));
+                const childAge = screen.getByText('2').closest('td') as HTMLElement;
+                expect(childAge.style.paddingInlineStart).toBe('31px'); // 16 + 1 level x 15
+            });
+        });
+
+        describe('keyboard and shared keys', () => {
+            it('locks an app-placed View button while its hook is loading', () => {
+                const Page = () => {
+                    const view = useColumnView(columns, { isLoading: true });
+                    return <ColumnViewButton view={view} title='Users' />;
+                };
+                render(<Page />);
+                expect((screen.getByRole('button', { name: 'View' }) as HTMLButtonElement).disabled).toBe(true);
+            });
+
+            it("names an app-placed View button from its locale, over lang", () => {
+                const Page = () => <ColumnViewButton view={useColumnView(columns)} title='Users' lang='de' locale={{ view: 'Columns' }} />;
+                render(<Page />);
+                expect(screen.getByRole('button', { name: 'Columns' })).toBeTruthy();
+            });
+
+            it('keeps an open panel open but locked while the table loads', async () => {
+                const props = { dataSource, columns, isPaginated: false, columnView: { title: 'Users' } };
+                const { rerender } = render(<TableV2 {...props} />);
+                await openView();
+                rerender(<TableV2 {...props} isLoading />);
+                expect((await screen.findByRole('dialog', { name: 'Users' })).hasAttribute('inert')).toBe(true);
+            });
+
+            it('puts the focus back in the View panel when a load ends', async () => {
+                const props = { dataSource, columns, isPaginated: false, columnView: { title: 'Users' } };
+                const { rerender } = render(<TableV2 {...props} />);
+                const box = (await openView()).getByRole('checkbox', { name: 'Age' });
+                box.focus();
+                rerender(<TableV2 {...props} isLoading />);
+                box.blur(); // a browser drops the focus to <body> as `inert` lands; jsdom has no `inert`
+                rerender(<TableV2 {...props} />);
+                expect(document.activeElement).toBe(box);
+            });
+
+            it('unlocks the panel when loading ends', async () => {
+                const props = { dataSource, columns, isPaginated: false, columnView: { title: 'Users' } };
+                const { rerender } = render(<TableV2 {...props} />);
+                await openView();
+                rerender(<TableV2 {...props} isLoading />);
+                rerender(<TableV2 {...props} />);
+                expect((await screen.findByRole('dialog', { name: 'Users' })).hasAttribute('inert')).toBe(false);
+            });
+
+            it('moves focus into the panel when it opens', async () => {
+                render(<TableV2 dataSource={dataSource} columns={columns} isPaginated={false} columnView={{ title: 'Users' }} />);
+                const panel = await openView();
+                await waitFor(() => expect(document.activeElement).toBe(panel.getByRole('checkbox', { name: 'Name' })));
+            });
+
+            it('closes on Escape and gives focus back to View', async () => {
+                render(<TableV2 dataSource={dataSource} columns={columns} isPaginated={false} columnView={{ title: 'Users' }} />);
+                const panel = await openView();
+                fireEvent.keyDown(panel.getByRole('checkbox', { name: 'Name' }), { key: 'Escape' });
+                const button = screen.getByRole('button', { name: 'View' });
+                expect(button.getAttribute('aria-expanded')).toBe('false');
+                expect(document.activeElement).toBe(button);
+            });
+
+            it('tells assistive tech that View opens a dialog, and whether it is open', async () => {
+                render(<TableV2 dataSource={dataSource} columns={columns} isPaginated={false} columnView={{ title: 'Users' }} />);
+                const button = screen.getByRole('button', { name: 'View' });
+                expect(button.getAttribute('aria-haspopup')).toBe('dialog');
+                expect(button.getAttribute('aria-expanded')).toBe('false');
+                await openView();
+                expect(button.getAttribute('aria-expanded')).toBe('true');
+            });
+
+            it('stays open when a server-side table reloads after a filtered column is hidden', async () => {
+                const cityColumn = { title: 'City', dataIndex: 'address', key: 'city', filters: [{ text: 'A', value: 'A' }] };
+                const withFilter = (filteredValue: string[] | null) => [...columns, { ...cityColumn, filteredValue }];
+                const props = { dataSource, isPaginated: false, columnView: { title: 'Users' } };
+                const { rerender } = render(<TableV2 {...props} columns={withFilter(['10 Downing Street'])} />);
+                fireEvent.click((await openView()).getByRole('checkbox', { name: 'City' }));
+                rerender(<TableV2 {...props} columns={withFilter(null)} isLoading />);
+                rerender(<TableV2 {...props} columns={withFilter(null)} />);
+                expect(await screen.findByRole('dialog', { name: 'Users' })).toBeTruthy();
+            });
+
+            const sharedIndex = [
+                { title: 'Name', dataIndex: 'name' },
+                { title: 'Name length', dataIndex: 'name', render: (name: string) => name.length },
+                { title: 'Age', dataIndex: 'age' },
+            ];
+
+            it('keeps two columns sharing a dataIndex apart when one moves', async () => {
+                render(<TableV2 dataSource={dataSource} columns={sharedIndex} isPaginated={false} columnView={{ title: 'Users' }} />);
+                const panel = await openView();
+                fireEvent.keyDown(panel.getByRole('button', { name: 'Age, Drag to reorder' }), { key: 'ArrowUp' });
+                expect(headers()).toEqual(['Name', 'Age', 'Name length']);
+            });
+
+            it('hides only the unticked one of two columns sharing a dataIndex', async () => {
+                render(<TableV2 dataSource={dataSource} columns={sharedIndex} isPaginated={false} columnView={{ title: 'Users' }} />);
+                fireEvent.click((await openView()).getByRole('checkbox', { name: 'Name length' }));
+                expect(headers()).toEqual(['Name', 'Age']);
+            });
+        });
+
+        it('lists a column without a text title by its key', async () => {
+            render(<TableV2 dataSource={dataSource} columns={[...columns, { key: 'actions', render: () => 'Edit' }]} isPaginated={false} columnView={{ title: 'Users' }} />);
+            expect((await openView()).getByRole('checkbox', { name: 'actions' })).toBeTruthy();
         });
     });
 });
