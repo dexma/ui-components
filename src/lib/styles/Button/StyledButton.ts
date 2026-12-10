@@ -73,12 +73,22 @@ export const getIconSize = (props: StyledButtonProps) => {
         ${StyledIcon} {
             display: inline-flex;
             ${text &&
-        `margin-${paddingPosition}: ${iconPaddding}rem !important;
+            `margin-${paddingPosition}: ${iconPaddding}rem !important;
               margin-${marginPosition}: -2px;`}
         }
     `;
 };
 const getIconColor = (color: string, iconColor?: string) => iconColor ?? color;
+
+/**
+ * The 3px focus ring: the 1px border plus a 2px outline just inside it. Growing the border to 3px instead made the
+ * button 4px wider on focus, pushing whatever sat beside it (TableV2's View button moved its toolbar on click).
+ */
+const getFocusRing = (color: string) => css`
+    border-color: ${color};
+    outline: 2px solid ${color};
+    outline-offset: -3px;
+`;
 
 export type ButtonVariantProps = {
     theme: Theme;
@@ -107,7 +117,7 @@ export const getButtonVariantPrimary = (props: ButtonVariantProps) => {
             }
         }
         &:focus {
-            border: 3px solid ${newHoverColor};
+            ${getFocusRing(newHoverColor)}
         }
     `;
 };
@@ -137,7 +147,7 @@ export const getButtonVariantSecondary = (props: ButtonVariantProps) => {
             ${getSpinnerWhite()}
         }
         &:focus {
-            border: 3px solid ${newFocusColor};
+            ${getFocusRing(newFocusColor)}
         }
     `;
 };
@@ -189,7 +199,7 @@ export const getButtonVariantDestructive = (props: ButtonVariantProps) => {
             background-color: ${backgroundHover};
         }
         &:focus {
-            border: 3px solid ${backgroundHover};
+            ${getFocusRing(backgroundHover)}
         }
     `;
 };
@@ -211,7 +221,7 @@ export const getButtonVariantLink = (props: ButtonVariantProps) => {
             text-decoration: ${textDecorationHover};
         }
         &:focus {
-            border: 3px solid ${focusColor};
+            ${getFocusRing(focusColor)}
         }
     `;
 };
@@ -236,7 +246,7 @@ export const getButtonVariantIcon = (props: ButtonVariantProps) => {
             text-decoration: underline;
         }
         &:focus {
-            border: 3px solid ${focusColor};
+            ${getFocusRing(focusColor)}
         }
     `;
 };
@@ -262,7 +272,7 @@ export const getButtonVariantIconSecondary = (props: ButtonVariantProps) => {
             text-decoration: underline;
         }
         &:focus {
-            border: 3px solid ${focusColor};
+            ${getFocusRing(focusColor)}
         }
     `;
 };
@@ -287,7 +297,7 @@ export const getButtonVariantIconOutline = (props: ButtonVariantProps) => {
             text-decoration: underline;
         }
         &:focus {
-            border: 3px solid ${focusColor};
+            ${getFocusRing(focusColor)}
         }
     `;
 };
