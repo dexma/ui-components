@@ -23,12 +23,14 @@ const formatIcon = (icon, name) => {
             const opacity = itemPath.getAttribute('opacity');
             const clipRule = itemPath.getAttribute('clip-rule');
             const fillRule = itemPath.getAttribute('fill-rule');
+            const transform = itemPath.getAttribute('transform');
             const svgPathConfig = {
                 tag: 'path',
                 d: d || {},
                 opacity: opacity || {},
                 clipRule: clipRule || {},
                 fillRule: fillRule || {},
+                ...(transform && { transform }),
             };
             svgConifg.push(svgPathConfig);
         }
